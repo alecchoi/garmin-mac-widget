@@ -12,39 +12,39 @@ If macOS says **“Not Opened”**, click **Done** and [follow these steps](#if-
 
 **2. Click Connect Garmin** in the top right of the Mac app.
 
-<img src="Docs/Connect-Garmin.png" width="580" alt="Connect Garmin above the two sample widgets.">
+<img src="Docs/Steps/Connect-Garmin.png" width="580" alt="Connect Garmin above the two sample widgets.">
 
 **3. Click Sign in on Garmin Connect.** Sign in on Garmin’s website and leave the Mac app open.
 
-<img src="Docs/Garmin-Sign-In.png" width="470" alt="Sign in on Garmin Connect link above the empty key field.">
+<img src="Docs/Steps/Garmin-Sign-In.png" width="470" alt="Sign in on Garmin Connect link above the empty key field.">
 
 **4. Click Create Key** on Garmin’s [Personal API Key page](https://connect.garmin.com/app/settings/personalApiToken). If you see **Active** instead, [check your existing key](#already-have-an-active-key).
 
-<img src="Docs/Create-Key.png" width="555" alt="Personal API Key page with the blue Create Key button.">
+<img src="Docs/Steps/Create-Key.png" width="555" alt="Personal API Key page with the blue Create Key button.">
 
 **5. Choose when the key expires.** Read Garmin’s terms and accept if you agree. Under **Key Expires In**, pick a duration and click **Create**. The example shows one year.
 
-<img src="Docs/Key-Expires.png" width="540" alt="Key Expires In menu and blue Create button at bottom right.">
+<img src="Docs/Steps/Key-Expires.png" width="540" alt="Key Expires In menu and blue Create button at bottom right.">
 
 **6. Copy the entire key before you click Done.** Garmin shows it only once. Keep it private.
 
 **7. Switch back to the Mac app.** Click **Personal API key**, press **⌘V** to paste, then click **Connect**. Uncheck **Include streets from Apple Maps** first if you don’t want to share your activity’s map area with Apple.
 
-<img src="Docs/Paste-Key.png" width="470" alt="Personal API key field near the top and Connect button at bottom right.">
+<img src="Docs/Steps/Paste-Key.png" width="470" alt="Personal API key field near the top and Connect button at bottom right.">
 
 Look for the green **Connected** check. One connection covers both sizes.
 
-<img src="Docs/Garmin-Connected.png" width="580" alt="Example using sample data showing Connected and the last update time.">
+<img src="Docs/Steps/Garmin-Connected.png" width="580" alt="Example using sample data showing Connected and the last update time.">
 
 ## Add your widgets
 
 **8. Right-click a blank spot on your desktop** and choose **Edit Widgets…**
 
-<img src="Docs/Edit-Widgets.png" width="206" alt="Desktop menu with Edit Widgets at the bottom.">
+<img src="Docs/Steps/Edit-Widgets.png" width="206" alt="Desktop menu with Edit Widgets at the bottom.">
 
 **9. Search for Garmin.** Select **Garmin Mac Widget Community**. Drag the square widget, the wide widget or both onto your desktop. Click **Done**.
 
-<img src="Docs/Widget-Gallery.png" width="789" alt="Garmin search result with Small and Medium widget previews showing sample data.">
+<img src="Docs/Steps/Widget-Gallery.png" width="789" alt="Garmin search result with Small and Medium widget previews showing sample data.">
 
 **Finished editing?** Click outside the **Edit Widget** menu or click **Done**. Some changes may only appear after the menu closes. Give macOS about 10 seconds to refresh.
 
@@ -56,7 +56,7 @@ Look for the green **Connected** check. One connection covers both sizes.
 
 If Garmin shows **Active**, you already have a key. Garmin hides it after creation.
 
-<img src="Docs/Active-Key.png" width="760" alt="Existing Personal API Key marked Active. The key itself is hidden.">
+<img src="Docs/Steps/Active-Key.png" width="760" alt="Existing Personal API Key marked Active. The key itself is hidden.">
 
 - Connected on this Mac before? Try **Connect Garmin → Use saved key**.
 - Saved the key elsewhere? Paste it into the Mac app as in step 7.
@@ -71,7 +71,7 @@ Use your own key for personal, noncommercial use. Enter your password only on Ga
 **Click Done** to close the warning and keep the app in Applications. **Move to Trash** removes it.
 
 <p>
-  <img src="Docs/Not-Opened.png" width="246" alt="Garmin Mac Widget Community Not Opened alert. Done is the lower button, below Move to Trash.">
+  <img src="Docs/Steps/Not-Opened.png" width="246" alt="Garmin Mac Widget Community Not Opened alert. Done is the lower button, below Move to Trash.">
   <img src="Docs/Privacy-and-Security.svg" width="384" alt="Settings diagram showing Privacy &amp; Security, the Security section and Open Anyway for Garmin Mac Widget Community.">
 </p>
 
@@ -80,7 +80,7 @@ The free Community build is ad hoc signed. Apple hasn’t verified the publisher
 1. Open **Apple menu → System Settings** and choose **Privacy & Security** in the sidebar.
 2. Scroll down to **Security**. Find the message that says **“Garmin Mac Widget Community” was blocked to protect your Mac.** Leave **Allow applications from** unchanged.
 
-   <img src="Docs/Open-Anyway.png" width="560" alt="The Security section in System Settings. Open Anyway appears to the right of the message that Garmin Mac Widget Community was blocked.">
+   <img src="Docs/Steps/Open-Anyway.png" width="560" alt="The Security section in System Settings. Open Anyway appears to the right of the message that Garmin Mac Widget Community was blocked.">
 
 3. Click **Open Anyway** to the right of the Garmin message. On some macOS versions, click **Open** first. Confirm the app name again, then approve the prompt and authenticate on your Mac if asked.
 4. If the app doesn’t open automatically, open it again from **Applications**. Look for the **Sample** label before connecting Garmin.
