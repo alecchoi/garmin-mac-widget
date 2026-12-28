@@ -144,6 +144,10 @@ verify_bundle() {
        $(plutil -extract GarminAppGroup raw "$info") == "$group" &&
        $(plutil -extract CFBundleShortVersionString raw "$info") == "$version" &&
        $(plutil -extract CFBundleVersion raw "$info") == "$build" ]] || fail "Metadata mismatch in $expected."
+    [[ $(plutil -extract CFBundleIconName raw "$info") == AppIcon &&
+       $(plutil -extract CFBundleIconFile raw "$info") == AppIcon &&
+       -s "$bundle/Contents/Resources/Assets.car" &&
+       -s "$bundle/Contents/Resources/AppIcon.icns" ]] || fail "Missing gallery icon in $expected."
     archs=$(xcrun lipo -archs "$bundle/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$info")")
     [[ $archs == 'arm64 x86_64' || $archs == 'x86_64 arm64' ]] || fail "Missing universal slices in $expected."
     codesign --verify --strict --deep "$bundle"

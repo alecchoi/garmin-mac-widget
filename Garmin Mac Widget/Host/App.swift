@@ -7,7 +7,7 @@ import WidgetKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let session = Session(store: Store(), preferences: .standard)
-    static let icon = Bundle.main.url(forResource: "Track", withExtension: "icns")
+    static let icon = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
         .flatMap { NSImage(contentsOf: $0) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -94,7 +94,7 @@ struct SyncServices {
 final class Session {
     static let interval: TimeInterval = 30 * 60
     var mode = Snapshot.Example.complete
-    private(set) var appearance: RunAppearance = .track
+    private(set) var layout = WidgetLayout()
     private(set) var appearanceError: String?
     private(set) var value: Snapshot?
     private(set) var busy = false
@@ -136,7 +136,7 @@ final class Session {
         self.store = store
         self.preferences = preferences
         self.services = services
-        appearance = store.appearance
+        layout = store.layout
         retryAfter = preferences?.object(forKey: "retryAfter") as? Date
         // A pending cleanup must never reactivate a previous user's connection.
         // No Keychain calls are made on launch to check whether a key exists.
@@ -174,15 +174,15 @@ final class Session {
         }
     }
 
-    func changeAppearance(_ look: RunAppearance) {
-        guard look != .useApp, look != appearance else { return }
+    func editWidgets(_ updated: WidgetLayout) {
+        guard updated != layout else { return }
         do {
-            try store.setAppearance(look)
-            appearance = look
+            try store.setLayout(updated)
+            layout = updated
             appearanceError = nil
             services.reload()
         } catch {
-            appearanceError = "Couldn’t save the widget style. Check the app’s shared storage."
+            appearanceError = "Couldn’t save these edits. Check the app’s shared storage."
         }
     }
 
@@ -364,7 +364,8 @@ struct Home: View {
     @State private var installedSizes: [String]?
     @State private var smallOptions = WidgetOptions(appearance: .useApp)
     @State private var mediumOptions = WidgetOptions(appearance: .useApp)
-    @State private var pinned: [String] = []
+    @State private var separateSizes: [String] = []
+    @State private var target = EditTarget.both
     @State private var statusUnavailable = false
     @Environment(\.scenePhase) private var scenePhase
     init(session: Session) { self.session = session }
@@ -398,7 +399,8 @@ struct Home: View {
                 preview(false)
                 preview(true)
             }
-            StyleChoices(session: session, pinned: pinned)
+            LiveEditor(session: session, target: $target, small: previewOptions(false),
+                       medium: previewOptions(true), separateSizes: separateSizes)
             Divider()
             if session.connected {
                 VStack(alignment: .leading, spacing: 10) {
@@ -449,7 +451,7 @@ struct Home: View {
                 } else if let installedSizes, !installedSizes.isEmpty {
                     Label("Active widgets  ·  " + installedSizes.joined(separator: "  ·  "), systemImage: "rectangle.grid.1x2")
                     Spacer()
-                    Text("Control-click a widget to edit it.")
+                    Text("Click a widget to edit its size here.")
                 } else {
                     Text(installedSizes == nil ? "Checking widgets…" : "Control-click the desktop → Edit Widgets → \(Store.displayName).")
                 }
@@ -465,7 +467,8 @@ struct Home: View {
         .onOpenURL { url in
             guard url.scheme == Store.scheme, url.host == "summary" else { return }
             NSApp.activate()
-            if !session.connected && !session.busy { setup = true }
+            target = EditTarget(rawValue: url.lastPathComponent) ?? .both
+            checkWidgets()
         }
     }
 
@@ -476,32 +479,38 @@ struct Home: View {
             let families = ours.map(\.family)
             let names = [(WidgetFamily.systemSmall, "Small"), (.systemMedium, "Medium")]
                 .compactMap { families.contains($0.0) ? $0.1 : nil }
-            // Keep units, recovery order and route color from the first copy of each size.
-            // A pinned style is reported separately so both previews always respond.
+            // Seed the live editor from the first copy of each size following the app.
+            // A separately customized placement keeps its own WidgetKit intent.
             func options(_ family: WidgetFamily) -> WidgetOptions {
-                ours.first { $0.family == family }?.widgetConfigurationIntent(of: GarminDisplayIntent.self)?.rawOptions
-                    ?? WidgetOptions(appearance: .useApp)
+                let native = ours.filter { $0.family == family }.compactMap {
+                    $0.widgetConfigurationIntent(of: GarminDisplayIntent.self)
+                }
+                return native.first { !$0.separate }?.rawOptions ?? WidgetOptions(appearance: .useApp)
             }
             let small = options(.systemSmall), medium = options(.systemMedium)
             let overrides = ours.compactMap { info -> String? in
-                guard let style = info.widgetConfigurationIntent(of: GarminDisplayIntent.self)?.appearance,
-                      style != .useApp else { return nil }
-                return (info.family == .systemSmall ? "Small" : "Medium") + " · " + style.title
-            }.sorted()
+                guard info.widgetConfigurationIntent(of: GarminDisplayIntent.self)?.separate == true else { return nil }
+                return info.family == .systemSmall ? "Small" : "Medium"
+            }
             Task { @MainActor in
                 statusUnavailable = infos == nil
                 guard infos != nil else { return }
                 installedSizes = names
                 smallOptions = small
                 mediumOptions = medium
-                pinned = overrides
+                separateSizes = Array(Set(overrides)).sorted()
             }
         }
     }
 
+    private func previewOptions(_ medium: Bool) -> WidgetOptions {
+        session.layout.resolved(medium ? mediumOptions : smallOptions, medium: medium)
+    }
+
     private func preview(_ medium: Bool) -> some View {
-        let options = (medium ? mediumOptions : smallOptions).previewing(session.appearance)
-        return Button { setup = true } label: {
+        let options = previewOptions(medium)
+        let size = medium ? EditTarget.medium : .small
+        return Button { target = size } label: {
             Face(value: session.value, now: .now, medium: medium, options: options)
                 .frame(width: medium ? 344 : 164, height: 164).background(Paper(appearance: options.appearance))
                 .background {
@@ -509,29 +518,84 @@ struct Home: View {
                     if options.appearance == .clear { Color.primary.opacity(0.09) }
                 }
                 .clipShape(.rect(cornerRadius: 22)).shadow(color: .black.opacity(0.09), radius: 6, y: 3)
-        }.buttonStyle(.plain).help(session.connected ? "Garmin settings" : "Connect Garmin")
+                .overlay {
+                    if target == size {
+                        RoundedRectangle(cornerRadius: 25).inset(by: -3).strokeBorder(Color.accentColor, lineWidth: 2)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .help("Edit " + size.title)
+        .accessibilityAddTraits(target == size ? [.isSelected] : [])
     }
 }
 
-private struct StyleChoices: View {
+enum EditTarget: String, CaseIterable {
+    case both, small, medium
+    var title: String { rawValue.capitalized }
+    func includes(_ size: Self) -> Bool { self == .both || self == size }
+}
+
+extension WidgetLayout {
+    // Editing both sizes changes just one field. Preserve the other choices for each size.
+    func editing<T>(_ target: EditTarget, _ key: WritableKeyPath<WidgetEdits, T?>, _ value: T) -> Self {
+        var copy = self
+        if target.includes(.small) {
+            var edits = smallEdits ?? WidgetEdits()
+            edits[keyPath: key] = value
+            copy.smallEdits = edits
+        }
+        if target.includes(.medium) {
+            var edits = mediumEdits ?? WidgetEdits()
+            edits[keyPath: key] = value
+            copy.mediumEdits = edits
+        }
+        return copy
+    }
+}
+
+private struct LiveEditor: View {
     let session: Session
-    let pinned: [String]
+    @Binding var target: EditTarget
+    let small: WidgetOptions
+    let medium: WidgetOptions
+    let separateSizes: [String]
     @State private var showHelp = false
     @Environment(\.colorScheme) private var scheme
 
+    private func value<T: Equatable>(_ key: KeyPath<WidgetOptions, T>) -> T? {
+        if target == .both && small[keyPath: key] != medium[keyPath: key] { return nil }
+        return (target == .medium ? medium : small)[keyPath: key]
+    }
+
+    private func set<T>(_ key: WritableKeyPath<WidgetEdits, T?>, _ newValue: T) {
+        let layout = session.layout.editing(target, key, newValue)
+        session.editWidgets(layout)
+    }
+
+    private var clearSelected: Bool { value(\.appearance) == .clear }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Default style").font(.headline)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Text("Edit").font(.headline)
+                Picker("Edit size", selection: $target) {
+                    ForEach(EditTarget.allCases, id: \.self) { size in
+                        Text(size.title).tag(size)
+                    }
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 218)
                 Spacer()
-                Button(session.appearance == .clear ? "About transparency" : "Colors look different?") { showHelp = true }
-                    .font(.callout).buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                Text("Saves automatically").font(.callout).foregroundStyle(.secondary)
+                Button { showHelp = true } label: { Image(systemName: "questionmark.circle") }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .accessibilityLabel("Widget appearance help")
+                    .help("Appearance and desktop settings")
                     .popover(isPresented: $showHelp, arrowEdge: .bottom) { colorHelp }
             }
             HStack(spacing: 8) {
                 ForEach(RunAppearance.looks, id: \.self) { style in
-                    let selected = style == session.appearance
-                    Button { session.changeAppearance(style) } label: {
+                    let selected = style == value(\.appearance)
+                    Button { set(\.appearance, style) } label: {
                         HStack(spacing: 5) {
                             Paper(appearance: style)
                                 .background {
@@ -565,22 +629,50 @@ private struct StyleChoices: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? [.isSelected] : [])
-                    .accessibilityHint("Apply to widgets set to Match app")
+                    .accessibilityHint("Apply to the selected sizes")
                 }
+            }
+            HStack(alignment: .top, spacing: 12) {
+                choice("Distance", \.units, \.units, RunUnits.allCases) { $0.rawValue.capitalized }
+                    .frame(width: 121)
+                choice("First metric", \.recovery, \.recovery, RecoveryMetric.allCases) { $0.label }
+                    .frame(width: 147)
+                choice("Route", \.routeColor, \.routeColor, RouteColor.allCases) { $0.rawValue.capitalized }
+                    .frame(width: 111)
+                choice("Metric labels", \.showLabels, \.showLabels, [true, false]) { $0 ? "Show" : "Hide" }
             }
             if let warning = session.appearanceError {
                 Text(warning).foregroundStyle(.red)
             }
-            if !pinned.isEmpty {
-                Text("Pinned styles — " + pinned.joined(separator: ", ") + ". To follow this preview, Control-click a widget and choose Edit Widget → Style → Match app.")
+            if !separateSizes.isEmpty {
+                Text("Separate settings (\(separateSizes.joined(separator: ", "))). To use these previews, Control-click the widget, choose Edit Widget and turn off Customize separately.")
                     .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
+    private func choice<T: Hashable>(_ title: String, _ key: KeyPath<WidgetOptions, T>,
+                                     _ edit: WritableKeyPath<WidgetEdits, T?>,
+                                     _ choices: [T], label: @escaping (T) -> String) -> some View {
+        let selection = Binding<T?>(get: { value(key) }, set: { option in
+            if let option { set(edit, option) }
+        })
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.callout).foregroundStyle(.secondary)
+            Picker(title, selection: selection) {
+                if selection.wrappedValue == nil {
+                    Text("Mixed").tag(Optional<T>.none).disabled(true)
+                }
+                ForEach(choices, id: \.self) { item in
+                    Text(label(item)).tag(Optional(item))
+                }
+            }.labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private var colorHelp: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if session.appearance == .clear {
+            if clearSelected {
                 Text("Clear on your desktop").font(.headline)
                 Text("Clear uses a translucent tint and simple type. The desktop controls how much shows through. Reduce Transparency can make the background solid.")
                 if #available(macOS 26.0, *) {
@@ -588,14 +680,14 @@ private struct StyleChoices: View {
                 }
             } else {
                 Text("Show full color on the desktop").font(.headline)
-                Text("The previews show the default in full color. macOS can dim widgets or replace their gradients with a tint.")
+                Text("The previews show your choices in full color. macOS can dim widgets or replace their gradients with a tint.")
                 if #available(macOS 26.0, *) {
                     Text("In System Settings → Desktop & Dock, set Dim widgets on desktop to Never. In Appearance, set Icon & widget style to Default.")
                 } else {
                     Text("In System Settings → Desktop & Dock, set Widget style to Full-color.")
                 }
             }
-            Text("These settings affect all desktop widgets. To use the app’s default, Control-click a Garmin widget and choose Edit Widget → Style → Match app.")
+            Text("These system settings affect all desktop widgets. A preview changes immediately. macOS schedules the desktop update.")
         }
         .fixedSize(horizontal: false, vertical: true).frame(width: 300).padding(18)
     }

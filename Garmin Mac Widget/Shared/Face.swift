@@ -118,7 +118,7 @@ struct Face: View {
         if isClear { return .regular }
         return options.appearance == .sunset ? .bold : .semibold
     }
-    private let weekTitle = "Since Monday"
+    private let weekTitle = "This week"
     private var weeklyDistance: String { distanceText(value?.weeklyTotal(at: now)) }
     private var bars: [Double?] {
         guard let value, now < value.weekEnd else { return [] }
@@ -219,11 +219,17 @@ struct Face: View {
                     .accessibilityElement(children: .combine)
             }
             map(snapshot).padding(.vertical, 4)
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(weekTitle).foregroundStyle(palette.muted).font(.system(size: 10.5, weight: .medium))
+            HStack(spacing: 3) {
+                if options.showLabels {
+                    Text(weekTitle).foregroundStyle(palette.muted).font(.system(size: 10.5, weight: .medium))
+                } else {
+                    weekIcon
+                }
                 Spacer(minLength: 0)
-                Text(weeklyDistance).font(.system(size: 12, weight: .semibold)).monospacedDigit()
-                Text(unit).foregroundStyle(palette.muted).font(.system(size: 10))
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(weeklyDistance).font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                    Text(unit).foregroundStyle(palette.muted).font(.system(size: 10))
+                }
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(weekTitle) \(weeklyDistance) \(options.units.rawValue)")
@@ -279,7 +285,7 @@ struct Face: View {
                         recoveryIcon(item, snapshot).font(.system(size: condensed ? 9 : 10, weight: .medium))
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
                             Text(item.reading(snapshot))
-                            if item == .hrv && (!condensed || stackDates) {
+                            if item == .hrv {
                                 Text("ms").font(.system(size: 9)).foregroundStyle(palette.muted)
                             }
                         }
@@ -313,15 +319,13 @@ struct Face: View {
                 }
             }
             rule.frame(height: 0.7).padding(.vertical, 7).accessibilityHidden(true)
-            HStack(spacing: 6) {
-                metric(weekTitle, weeklyDistance, unit: unit) {
-                    WeekBars(week: bars, color: palette.blue).frame(width: 17, height: 12)
-                }
+            HStack(alignment: .top, spacing: 6) {
+                metric(weekTitle, weeklyDistance, unit: unit) { weekIcon }
                 ForEach(options.orderedRecovery, id: \.self) { item in
+                    if !options.showLabels { Spacer(minLength: 0) }
                     let day = item.sourceDay(snapshot)
                     let title = item == .sleepScore && day != nil ? "Sleep" : item.label
-                    let label = day.map { title + " · " + Snapshot.dateLabel($0, compact: true) } ?? title
-                    metric(label, item.reading(snapshot), unit: item == .hrv ? "ms" : nil) {
+                    metric(title, item.reading(snapshot), unit: item == .hrv ? "ms" : nil, day: day) {
                         recoveryIcon(item, snapshot)
                     }
                     .accessibilityLabel("\(item.datedLabel(snapshot)) \(item.reading(snapshot))\(item == .hrv ? " ms" : "")")
@@ -352,6 +356,16 @@ struct Face: View {
         }
     }
 
+    @ViewBuilder private var weekIcon: some View {
+        let week = bars
+        // An empty bar chart looks like a dash, especially without a caption.
+        if week.contains(where: { ($0 ?? 0) > 0 }) {
+            WeekBars(week: week, color: palette.blue).frame(width: medium ? 17 : 27, height: 12)
+        } else {
+            Image(systemName: "calendar").foregroundStyle(palette.blue)
+        }
+    }
+
     @ViewBuilder private func recoveryIcon(_ item: RecoveryMetric, _ snapshot: Snapshot) -> some View {
         switch item {
         case .restingHeart: Image(systemName: "heart.fill").foregroundStyle(palette.pulse)
@@ -362,19 +376,21 @@ struct Face: View {
         }
     }
 
-    private func metric<Icon: View>(_ title: String, _ reading: String, unit: String? = nil, @ViewBuilder icon: () -> Icon) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    private func metric<Icon: View>(_ title: String, _ reading: String, unit: String? = nil,
+                                    day: String? = nil, @ViewBuilder icon: () -> Icon) -> some View {
+        let weekday = day.map { Snapshot.dateLabel($0, compact: true) }
+        let caption = options.showLabels ? [title, weekday].compactMap { $0 }.joined(separator: " · ") : weekday
+        return VStack(alignment: options.showLabels ? .leading : .center, spacing: 2) {
             HStack(spacing: 3) {
-                if !isClear {
-                    icon().font(.system(size: 12, weight: .medium)).accessibilityHidden(true)
-                }
+                icon().font(.system(size: 12, weight: .medium))
+                    .opacity(isClear ? 0.85 : 1).accessibilityHidden(true)
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text(reading).font(.system(size: isClear ? 17 : 16, weight: isClear ? .medium : .semibold))
                     if let unit { Text(unit).foregroundStyle(palette.muted).font(.system(size: 10)) }
                 }
             }.frame(height: 19)
-            Text(title).font(.system(size: 10.5)).foregroundStyle(palette.muted)
-        }.frame(maxWidth: .infinity, alignment: .leading)
+            if let caption { Text(caption).font(.system(size: 10.5)).foregroundStyle(palette.muted) }
+        }.frame(maxWidth: options.showLabels ? .infinity : nil, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(title) \(reading) \(unit ?? "")")
     }

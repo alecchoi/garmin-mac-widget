@@ -80,9 +80,9 @@ struct Snapshot: Codable {
     var availability: [String] {
         guard !sample else { return [] }
         var notes: [String] = []
-        if let total, let monday = Self.dates(updated).first {
+        if let total {
             let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(1))
-            notes.append("Since Monday, \(Self.dateLabel(monday))  ·  \(total.formatted(format)) mi")
+            notes.append("This week  ·  \(total.formatted(format)) mi")
         }
         if let day = heartDay ?? hrvDay ?? sleepScoreDay {
             let prior = [("Resting HR", heartDay), ("HRV", hrvDay), ("Sleep score", sleepScoreDay)]

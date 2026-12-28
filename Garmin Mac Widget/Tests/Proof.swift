@@ -20,6 +20,7 @@ struct Proof {
         print("PASS simulated sync, ZIP/FIT route, weekly miles, HRV, sleep score, resting heart rate")
         let dir = URL(filePath: CommandLine.arguments[1], directoryHint: .isDirectory)
         try checkStyles(in: dir)
+        try renderLabelChoices(in: dir)
         try checkCommunity(in: dir)
         try await streetRecovery(run, in: dir)
         try await ConnectionTests.run(in: dir)
@@ -83,7 +84,7 @@ struct Proof {
         let monday = sunday.addingTimeInterval(86400)
         let newWeek = Snapshot.build(now: monday, runs: [fixture.last!], daily: nil, sleep: nil, sample: false)
         precondition(newWeek.total == 0 && newWeek.last?.distance == fixture.last?.distance)
-        precondition(newWeek.availability.first?.contains("Monday") == true)
+        precondition(newWeek.availability.first?.hasPrefix("This week") == true)
         precondition(newWeek.availability.last?.contains("Resting HR, HRV, Sleep score") == true)
         precondition(newWeek.heart == nil && newWeek.hrv == nil && newWeek.sleepScore == nil)
         print("PASS Monday resets the weekly total and preserves Sunday’s last run without carrying over recovery")
@@ -96,29 +97,56 @@ struct Proof {
         Session(store: Store(directory: nil)).publish(fixture) { fatalError("Unexpected reload") }
         print("PASS — host publish, widget timeline, expiry, missing, stale, week boundary, formatting, corrupt and unavailable storage")
     }
+    @MainActor private static func renderLabelChoices(in dir: URL) throws {
+        let date = Calendar(identifier: .iso8601).date(from: DateComponents(year: 2026, month: 4, day: 11, hour: 12))!
+        let sample = Snapshot.fixture(.complete, now: date)
+        let gallery = VStack(spacing: 18) {
+            ForEach([true, false], id: \.self) { showLabels in
+                HStack(spacing: 16) {
+                    ForEach([false, true], id: \.self) { medium in
+                        Face(value: sample, now: date, medium: medium,
+                             options: WidgetOptions(appearance: .clear, showLabels: showLabels))
+                            .frame(width: medium ? 344 : 164, height: 164)
+                            .background(Paper(appearance: .clear))
+                            .clipShape(.rect(cornerRadius: 22))
+                    }
+                }
+            }
+        }
+        .padding(22)
+        .background(Color(red: 0.33, green: 0.41, blue: 0.49))
+        .environment(\.colorScheme, .dark)
+        .environment(\.locale, Locale(identifier: "en_US"))
+        try render(gallery, "Labels", dir)
+    }
+
     // A change in just the last digit must change pixels. This catches
     // truncation that can be invisible in the accessibility tree.
     @MainActor private static func checkReadingVisibility(_ sample: Snapshot, _ now: Date) {
         for medium in [false, true] {
-            func pixels(_ value: Snapshot) -> Data {
-                let face = Face(value: value, now: now, medium: medium)
-                    .frame(width: medium ? 329 : 155, height: 155).background(Paper())
-                let renderer = ImageRenderer(content: face)
-                renderer.scale = 2
-                return NSBitmapImageRep(cgImage: renderer.cgImage!).representation(using: .png, properties: [:])!
-            }
-            var baseline = sample
-            baseline.sleepScore = 91
-            let expected = pixels(baseline)
-            precondition(expected == pixels(baseline))
-            for path in [\Snapshot.heart, \Snapshot.hrv, \Snapshot.sleepScore] {
+            for options in [WidgetOptions(), WidgetOptions(appearance: .clear),
+                            WidgetOptions(appearance: .clear, showLabels: false)] {
+                func pixels(_ value: Snapshot) -> Data {
+                    let face = Face(value: value, now: now, medium: medium, options: options)
+                        .frame(width: medium ? 329 : 155, height: 155)
+                        .background(Paper(appearance: options.appearance))
+                    let renderer = ImageRenderer(content: face)
+                    renderer.scale = 2
+                    return NSBitmapImageRep(cgImage: renderer.cgImage!).representation(using: .png, properties: [:])!
+                }
+                var baseline = sample
+                baseline.sleepScore = 91
+                let expected = pixels(baseline)
+                precondition(expected == pixels(baseline))
+                for path in [\Snapshot.heart, \Snapshot.hrv, \Snapshot.sleepScore] {
+                    var changed = baseline
+                    changed[keyPath: path]! += 1
+                    precondition(pixels(changed) != expected, "Hidden recovery value: \(path)")
+                }
                 var changed = baseline
-                changed[keyPath: path]! += 1
-                precondition(pixels(changed) != expected, "Hidden recovery value: \(path)")
+                changed.week[0]! += 0.1
+                precondition(pixels(changed) != expected, "Hidden weekly distance")
             }
-            var changed = baseline
-            changed.week[0]! += 0.1
-            precondition(pixels(changed) != expected, "Hidden weekly distance")
         }
     }
 
@@ -176,13 +204,14 @@ struct Proof {
         return NSBitmapImageRep(cgImage: ImageRenderer(content: face).cgImage!)
     }
 
-    @MainActor private static func streetPixels(_ bitmap: NSBitmapImageRep) -> Int {
+    @MainActor private static func streetPixels(_ bitmap: NSBitmapImageRep, stopAfter: Int = .max) -> Int {
         var count = 0
         for y in stride(from: 0, to: bitmap.pixelsHigh, by: 2) {
             for x in stride(from: 0, to: bitmap.pixelsWide, by: 2) {
                 if let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
                    color.greenComponent > 0.65, color.redComponent < 0.35, color.blueComponent < 0.35 {
                     count += 1
+                    if count > stopAfter { return count }
                 }
             }
         }
@@ -203,16 +232,20 @@ struct Proof {
                                 intent.appearance = style
                                 intent.recovery = recovery
                                 intent.routeColor = color
-                                let timeline = provider.timeline(now: now, options: intent.options)
-                                precondition(timeline.entries.count >= 2)
-                                for (index, entry) in timeline.entries.prefix(2).enumerated() {
-                                    autoreleasepool {
-                                        let image = raster(entry.snapshot!, medium: medium, entry: entry, scheme: scheme)
-                                        precondition(streetPixels(image) > 200)
-                                        let data = image.representation(using: .png, properties: [:])!
-                                        precondition(rendered[index].insert(data).inserted, "An edit produced an identical face")
+                                for showLabels in [true, false] {
+                                    intent.showLabels = showLabels
+                                    let timeline = provider.timeline(now: now, options: intent.options)
+                                    precondition(timeline.entries.count >= 2)
+                                    for (index, entry) in timeline.entries.prefix(2).enumerated() {
+                                        precondition(entry.options.showLabels == showLabels)
+                                        autoreleasepool {
+                                            let image = raster(entry.snapshot!, medium: medium, entry: entry, scheme: scheme)
+                                            precondition(streetPixels(image, stopAfter: 200) > 200)
+                                            let data = image.representation(using: .png, properties: [:])!
+                                            precondition(rendered[index].insert(data).inserted, "An edit produced an identical face")
+                                        }
+                                        checks += 1
                                     }
-                                    checks += 1
                                 }
                             }
                         }
@@ -220,14 +253,15 @@ struct Proof {
                 }
             }
         }
-        precondition(checks == 720)
-        print("PASS 720 distinct-setting checks across 90 edits, two sizes, light/dark, current and expired maps")
+        precondition(checks == 1440)
+        print("PASS 1440 distinct-setting checks across 180 edits, labels on and off, two sizes, light/dark, current and expired maps")
     }
 
     @MainActor private static func displayEdits(_ run: Snapshot) -> [WidgetOptions] {
         let original = GarminDisplayIntent()
         let defaults = original.options
         precondition(defaults == WidgetOptions())
+        precondition(WidgetOptions().showLabels && original.showLabels && defaults.showLabels)
         precondition(defaults.units == .miles && defaults.recovery == .restingHeart && defaults.routeColor == .cyan)
         precondition(defaults.units.convert(miles: 1) == 1 && run.last?.pace(in: .miles) == "8:00")
 
@@ -235,12 +269,15 @@ struct Proof {
         intent.units = .kilometers
         intent.recovery = .hrv
         intent.routeColor = .mint
+        intent.showLabels = false
         let hrv = intent.options
-        precondition(hrv.units == .kilometers && hrv.recovery == .hrv && hrv.routeColor == .mint)
+        precondition(hrv.units == .kilometers && hrv.recovery == .hrv && hrv.routeColor == .mint && !hrv.showLabels)
         precondition(abs(hrv.units.convert(miles: 1) - 1.609344) < 0.000001 && run.last?.pace(in: .kilometers) == "4:58")
         intent.recovery = .sleepScore
         intent.routeColor = .pink
+        intent.showLabels = true
         let sleep = intent.options
+        precondition(sleep.showLabels && !hrv.showLabels)
         precondition(sleep.units == .kilometers && sleep.recovery == .sleepScore && sleep.routeColor == .pink)
         precondition(original.options == defaults && GarminDisplayIntent().options == defaults)
         precondition(defaults.recovery.reading(run) == "49" && hrv.recovery.reading(run) == "72")

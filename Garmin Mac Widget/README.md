@@ -2,7 +2,7 @@
 
 [Return to setup, Garmin connection and troubleshooting](../README.md)
 
-The personal build and its WidgetKit extension need the same signing team and shared App Group. This source builds for macOS 14 and later. Install full Xcode with at least the macOS 15 SDK. There are no external Swift packages.
+The personal build and its WidgetKit extension need the same signing team and shared App Group. This source builds for macOS 14 and later. Use Xcode 26 or later for the layered AppIcon asset. There are no external Swift packages.
 
 1. Open **Garmin Mac Widget.xcodeproj**. Use the blue project icon in the navigator to view the two targets.
 2. Select **Garmin Mac Widget → Signing & Capabilities**. Choose your Apple Development team under **Team**. Repeat for **RunWidget**. Choose the same team in both targets and both configurations. Leave the bundle identifiers and entitlements as provided.
@@ -53,13 +53,13 @@ bash Tests/check.sh --community
 
 The first line prints the temporary directory containing the example gallery. The suite uses mock requests, isolated preferences, a synthetic FIT route and temporary storage. It checks local token handling, partial recovery, dated fallback, weekly rollover, duplicate activities, missing and stale content, street-map retention, appearance persistence, settings combinations, disconnect errors and scheduling. It does not require a live Garmin account.
 
-For live verification, add both sizes, inspect **Active widgets**, and try **Refresh now**. Switch the default style, pin a different style to one widget and check it survives another refresh. Leave the app running through the next scheduled update. Compare the date of the last run with **Since Monday**, especially after Sunday rolls into Monday.
+For live verification, add both sizes, inspect **Active widgets**, and try **Refresh now**. Click a widget, change its style, hide metric labels and verify the other size keeps its settings. Select Both and edit one field. Check that a separately customized copy keeps its own settings through a refresh. Leave the app running through the next scheduled update. Compare the date of the last run with **This week**, especially after Sunday rolls into Monday.
 
 ## Package the app
 
 From the repository root, run `bash Scripts/package.sh --community` to make a universal, ad hoc signed DMG and SHA-256 checksum in `work/packages`. Pass an empty output directory as the last argument for another build. The packaging check mounts the disk read-only, verifies the Applications shortcut, copies the application and checks both architectures, URL scheme and sandbox entitlements. This check does not certify a first launch on another Mac.
 
-The Community app and extension use separate identifiers from personal builds. They have no App Group entitlement. Both stay sandboxed with [narrow home-relative file access](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html) for one folder. The host writes one summary including the selected appearance. The extension has read-only access and no network entitlement. The folder requires mode 0700 and the file is created with mode 0600. The personal build instead uses a team-scoped App Group and keeps the style separately.
+The Community app and extension use separate identifiers from personal builds. They have no App Group entitlement. Both stay sandboxed with [narrow home-relative file access](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html) for one folder. The host writes one summary including the per-size display choices. The extension has read-only access and no network entitlement. The folder requires mode 0700 and the file is created with mode 0600. The personal build instead uses a team-scoped App Group and keeps display settings separately.
 
 Only a publisher with a Developer ID Application signing identity and an existing notarytool Keychain profile can use `TEAM_ID=YOURTEAMID NOTARY_PROFILE=PROFILE_NAME bash Scripts/package.sh --release`. This separate path requires [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), a stapled ticket and Gatekeeper checks. Keep all credentials local. The isolated `--dry-run` image disables network and summary sharing and is for packaging tests only. Never publish a dry run or development-signed personal copy.
 

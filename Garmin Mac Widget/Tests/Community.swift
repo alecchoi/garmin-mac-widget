@@ -15,17 +15,24 @@ extension Proof {
         precondition(sample.sample)
         let provider = Provider(store: widget)
         for style in RunAppearance.looks {
-            app.changeAppearance(style)
-            precondition(widget.read()?.updated == sample.updated && widget.appearance == style)
+            app.editWidgets(WidgetLayout(defaultStyle: style))
+            precondition(widget.read()?.updated == sample.updated && widget.layout.defaultStyle == style)
             precondition(provider.timeline(now: .now).entries.first?.options.appearance == style)
         }
         let liveShape = Snapshot.build(now: .now, runs: [], daily: nil, sleep: nil, sample: false, hrv: 64)
         for style in [RunAppearance.sunset, .clear] {
-            app.changeAppearance(style)
+            app.editWidgets(WidgetLayout(defaultStyle: style))
             precondition(app.publish(liveShape))
             let entry = provider.timeline(now: .now).entries[0]
             precondition(entry.snapshot?.hrv == 64 && entry.options.appearance == style)
         }
+        let choices = WidgetLayout(smallEdits: WidgetEdits(appearance: .paper, showLabels: false),
+                                   mediumEdits: WidgetEdits(units: .kilometers, routeColor: .mint, appearance: .clear))
+        app.editWidgets(choices)
+        precondition(app.publish(liveShape))
+        precondition(widget.layout == choices)
+        precondition(provider.timeline(now: .now, medium: true).entries.first?.options == WidgetOptions(units: .kilometers, routeColor: .mint, appearance: .clear))
+        precondition(provider.timeline(now: .now, medium: false).entries.first?.options == WidgetOptions(appearance: .paper, showLabels: false))
         let file = host.file!
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         precondition(files == [file.lastPathComponent])

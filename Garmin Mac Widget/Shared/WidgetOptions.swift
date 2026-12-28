@@ -2,7 +2,7 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-enum RunUnits: String, AppEnum {
+enum RunUnits: String, AppEnum, Codable {
     case miles, kilometers
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Distance and pace"
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
@@ -12,7 +12,7 @@ enum RunUnits: String, AppEnum {
     func convert(miles: Double) -> Double { self == .miles ? miles : miles * 1.609344 }
 }
 
-enum RecoveryMetric: String, AppEnum {
+enum RecoveryMetric: String, AppEnum, Codable {
     case restingHeart, hrv, sleepScore
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Recovery metric"
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
@@ -46,7 +46,7 @@ enum RecoveryMetric: String, AppEnum {
     }
 }
 
-enum RouteColor: String, AppEnum {
+enum RouteColor: String, AppEnum, Codable {
     case cyan, mint, pink
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Route color"
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
@@ -61,7 +61,7 @@ enum RouteColor: String, AppEnum {
     }
 }
 
-enum RunAppearance: String, AppEnum {
+enum RunAppearance: String, AppEnum, Codable {
     case useApp, track, paper, graphite, sunset, clear
     static let looks: [Self] = [.track, .paper, .graphite, .sunset, .clear]
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Widget style"
@@ -86,37 +86,81 @@ enum RunAppearance: String, AppEnum {
     }
 }
 
+// Only the choices explicitly changed in the app override a placement's original
+// configuration. Two Medium copies can share a caption setting and keep distinct styles.
+struct WidgetEdits: Codable, Equatable {
+    var units: RunUnits?
+    var recovery: RecoveryMetric?
+    var routeColor: RouteColor?
+    var appearance: RunAppearance?
+    var showLabels: Bool?
+}
+
+struct WidgetLayout: Codable, Equatable {
+    var defaultStyle: RunAppearance = .track
+    var smallEdits: WidgetEdits?
+    var mediumEdits: WidgetEdits?
+
+    // Read existing complete profiles and keep saving only the fields actually set.
+    enum CodingKeys: String, CodingKey {
+        case defaultStyle
+        case smallEdits = "small"
+        case mediumEdits = "medium"
+    }
+
+    func resolved(_ native: WidgetOptions, medium: Bool, separate: Bool = false) -> WidgetOptions {
+        let edits = medium ? mediumEdits : smallEdits
+        let style = edits?.appearance ?? defaultStyle
+        if separate { return native.resolving(style) }
+        return WidgetOptions(units: edits?.units ?? native.units,
+                             recovery: edits?.recovery ?? native.recovery,
+                             routeColor: edits?.routeColor ?? native.routeColor,
+                             appearance: edits?.appearance ?? native.resolving(defaultStyle).appearance,
+                             showLabels: edits?.showLabels ?? native.showLabels)
+    }
+}
+
 extension Store {
     private var appearanceFile: URL? { file?.deletingLastPathComponent().appending(path: "widget-style.txt") }
-    var appearance: RunAppearance {
-        let name: String?
+
+    var layout: WidgetLayout {
+        let bytes: Data?
         if privateFiles {
-            name = read()?.renderStyle
-        } else if let appearanceFile, let bytes = try? data(at: appearanceFile) {
-            name = String(data: bytes, encoding: .utf8)
-        } else { name = nil }
-        guard let name, let style = RunAppearance(rawValue: name), style != .useApp else { return .track }
-        return style
+            bytes = read()?.renderStyle.map { Data($0.utf8) }
+        } else if let appearanceFile {
+            bytes = try? data(at: appearanceFile)
+        } else { bytes = nil }
+        guard let bytes else { return WidgetLayout() }
+        if let stored = try? JSONDecoder().decode(WidgetLayout.self, from: bytes),
+           stored.defaultStyle != .useApp {
+            return stored
+        }
+        // 1.1.0 stored just the raw style name.
+        guard let legacy = RunAppearance(rawValue: String(decoding: bytes, as: UTF8.self)),
+              legacy != .useApp else { return WidgetLayout() }
+        return WidgetLayout(defaultStyle: legacy)
     }
-    func setAppearance(_ style: RunAppearance) throws {
-        guard style != .useApp else { throw CocoaError(.fileWriteNoPermission) }
+
+    func setLayout(_ layout: WidgetLayout) throws {
+        guard layout.defaultStyle != .useApp else { throw CocoaError(.fileWriteNoPermission) }
+        let bytes = try JSONEncoder().encode(layout)
         if privateFiles {
             guard let file, var summary = read() else { throw CocoaError(.fileReadCorruptFile) }
-            summary.renderStyle = style.rawValue
+            summary.renderStyle = String(decoding: bytes, as: UTF8.self)
             try write(JSONEncoder().encode(summary), to: file)
         } else {
             guard let appearanceFile else { throw CocoaError(.fileWriteNoPermission) }
-            try write(Data(style.rawValue.utf8), to: appearanceFile)
+            try write(bytes, to: appearanceFile)
         }
     }
 }
 
-// WidgetKit stores edits per placement. These options never enter the shared run summary.
 struct WidgetOptions: Equatable {
     var units: RunUnits = .miles
     var recovery: RecoveryMetric = .restingHeart
     var routeColor: RouteColor = .cyan
     var appearance: RunAppearance = .track
+    var showLabels: Bool = true
     func resolving(_ fallback: RunAppearance) -> Self {
         guard appearance == .useApp else { return self }
         return previewing(fallback)
@@ -131,7 +175,10 @@ struct WidgetOptions: Equatable {
 
 struct GarminDisplayIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Garmin Mac Widget"
-    static let description = IntentDescription("Choose a style, units, route color and which recovery metric comes first.")
+    static let description = IntentDescription("Click the widget to edit with live previews. Customize separately to override the app for this copy.")
+
+    @Parameter(title: "Customize separately", default: false)
+    var separate: Bool
 
     @Parameter(title: "Style", default: .useApp)
     var appearance: RunAppearance
@@ -143,10 +190,28 @@ struct GarminDisplayIntent: WidgetConfigurationIntent {
     @Parameter(title: "Route color", default: .cyan)
     var routeColor: RouteColor
 
+    @Parameter(title: "Show metric labels", default: true)
+    var showLabels: Bool
+
+    static var parameterSummary: some ParameterSummary {
+        When(\.$separate, .equalTo, true) {
+            Summary {
+                \.$separate
+                \.$appearance
+                \.$units
+                \.$recovery
+                \.$routeColor
+                \.$showLabels
+            }
+        } otherwise: {
+            Summary { \.$separate }
+        }
+    }
+
     var options: WidgetOptions {
         rawOptions.resolving(.track)
     }
     var rawOptions: WidgetOptions {
-        WidgetOptions(units: units, recovery: recovery, routeColor: routeColor, appearance: appearance)
+        WidgetOptions(units: units, recovery: recovery, routeColor: routeColor, appearance: appearance, showLabels: showLabels)
     }
 }

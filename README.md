@@ -1,6 +1,6 @@
 # Garmin Mac Widget
 
-**[Download for Mac · 1.1.0](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.0/Garmin-Mac-Widget-1.1.0-Community.dmg)**   ·   [Install](#install-on-your-mac)   ·   [Connect Garmin](#connect-your-own-garmin)   ·   [Troubleshooting](#troubleshooting)
+**[Download for Mac · 1.1.1](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.1/Garmin-Mac-Widget-1.1.1-Community.dmg)**   ·   [Install](#install-on-your-mac)   ·   [Connect Garmin](#connect-your-own-garmin)   ·   [Troubleshooting](#troubleshooting)
 
 See your latest run, map, pace and time alongside your mileage since Monday, resting heart rate, HRV and sleep score. Pick Small or Medium for your desktop or Notification Center.
 
@@ -12,11 +12,11 @@ Free for personal use on **macOS 14 or later** with Apple silicon or Intel. The 
 
 ## Install on your Mac
 
-1. [Download the disk image](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.0/Garmin-Mac-Widget-1.1.0-Community.dmg) and open the **.dmg** in Downloads.
+1. [Download the disk image](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.1/Garmin-Mac-Widget-1.1.1-Community.dmg) and open the **.dmg** in Downloads.
 2. Drag **Garmin Mac Widget Community** onto the **Applications** shortcut. Wait for the copy to finish, then eject the disk image.
 3. Open **Finder → Applications → Garmin Mac Widget Community**. The app starts with a clearly labeled sample.
 
-**First launch** · The free Community build is ad hoc signed. Apple hasn’t verified the publisher or notarized the app. macOS may block it. Only proceed if you trust this project and got the file from its [GitHub release](https://github.com/alecchoi/garmin-mac-widget/releases/tag/v1.1.0). Read [Apple’s guidance on the risks and one-app approval](https://support.apple.com/guide/mac-help/mh40617/mac). If you decide to allow this copy, look for the app in **System Settings → Privacy & Security** after trying to open it. **Open Anyway** applies to that app. Never disable Gatekeeper. Stop if macOS reports malware or a damaged file, or if your organization blocks installation.
+**First launch** · The free Community build is ad hoc signed. Apple hasn’t verified the publisher or notarized the app. macOS may block it. Only proceed if you trust this project and got the file from its [GitHub release](https://github.com/alecchoi/garmin-mac-widget/releases/tag/v1.1.1). Read [Apple’s guidance on the risks and one-app approval](https://support.apple.com/guide/mac-help/mh40617/mac). If you decide to allow this copy, look for the app in **System Settings → Privacy & Security** after trying to open it. **Open Anyway** applies to that app. Never disable Gatekeeper. Stop if macOS reports malware or a damaged file, or if your organization blocks installation.
 
 ## Add your widgets
 
@@ -36,7 +36,17 @@ Use only your own key for your personal, noncommercial use. The app never asks f
 
 ## Make it yours
 
-Choose a swatch under **Default style**. Both previews change immediately.
+**Click your widget normally** to open the live editor with its size selected. The controls sit below both previews.
+
+1. Choose **Small**, **Medium** or **Both**. Clicking a preview also selects that size.
+2. Pick a style, distance unit, first recovery metric and route color. Set **Metric labels → Hide** for just the icons and readings. Choose **Show** to bring the captions back.
+3. The previews update as you edit. Changes save automatically and the app asks macOS to refresh the desktop. You can close the window whenever you like.
+
+**Mixed** means your sizes have different choices. Editing one field under **Both** leaves every other field alone.
+
+![Clear with metric labels shown above and hidden below, using sample data](Docs/Labels.png)
+
+### Choose a style
 
 - **Clear** uses a translucent tint, simple numerals and a borderless route. The sample above shows it against a blue-gray backdrop. macOS controls the final transparency. On macOS 26 or later you can also choose [System Settings → Appearance → Icon & widget style → Clear](https://support.apple.com/guide/mac-help/change-appearance-settings-mchlp1225/mac) for native glass across all icons and widgets.
 - **Track** follows light and dark mode.
@@ -44,7 +54,9 @@ Choose a swatch under **Default style**. Both previews change immediately.
 - **Graphite** uses monochrome type and monospaced distance.
 - **Sunset** pairs italic numerals with an orange-to-plum gradient.
 
-To customize a single copy, Control-click the widget and choose **Edit Widget** (the menu can include the app name). Choose the style, miles or kilometers, first recovery metric and route color. Choose **Match app** to follow the default again. A pinned widget keeps its chosen style when the app default changes.
+### Keep one copy independent
+
+If you want two copies of the same size to look different, Control-click one and choose **Edit Widget → Customize separately**. Choose its settings and click **Done**. macOS places this system panel over the widget. Turn off **Customize separately** to follow the live editor again. Existing widgets keep their original choices until you edit their size in the app.
 
 **Missing colors?** macOS can [dim widgets](https://support.apple.com/guide/mac-help/mchl52be5da5/mac) and [replace gradients with its own tint](https://developer.apple.com/documentation/widgetkit/optimizing-your-widget-for-accented-rendering-mode-and-liquid-glass). The typography and map shapes still vary. For full color, these optional settings affect all desktop widgets.
 
@@ -54,7 +66,7 @@ To customize a single copy, Control-click the widget and choose **Edit Widget** 
 | On the widget | What it means |
 | --- | --- |
 | Run distance, pace and time | The most recent run, even if it took place last week |
-| Since Monday | Running distance starting at local midnight on Monday. A new week starts at zero. The bars on Medium run Monday through Sunday. |
+| This week | Running distance starting at local midnight on Monday. A new week starts at zero. The bars run Monday through Sunday. A calendar icon marks a week with no recorded mileage. |
 | Heart | Resting heart rate in beats per minute |
 | Waveform | Last night’s average heart rate variability in milliseconds |
 | Moon | Overall sleep score out of 100 |
@@ -85,6 +97,6 @@ To customize a single copy, Control-click the widget and choose **Edit Widget** 
 
 Community is a separate app. It cannot import your saved key or read your personal build’s data. Keep using the [source build instructions](Garmin%20Mac%20Widget/README.md) to update your personal copy, or quit it and connect Community separately. If you switch, add the Community widgets and remove the old ones.
 
-[Source and build instructions](Garmin%20Mac%20Widget/README.md) · [Release notes and checksum](https://github.com/alecchoi/garmin-mac-widget/releases/tag/v1.1.0)
+[Source and build instructions](Garmin%20Mac%20Widget/README.md) · [Release notes and checksum](https://github.com/alecchoi/garmin-mac-widget/releases/tag/v1.1.1)
 
 Independent community project. Garmin and Garmin Connect are trademarks of Garmin. This project is unaffiliated with Garmin or Apple.
