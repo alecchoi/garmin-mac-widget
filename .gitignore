@@ -18,3 +18,7 @@ build/
 summary-v1.json
 widget-style.txt
 Garmin Mac Widget/Artwork/
+
+*.dmg
+*.dmg.sha256
+*.p8

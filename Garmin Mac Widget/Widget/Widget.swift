@@ -14,12 +14,14 @@ struct Provider: AppIntentTimelineProvider {
         subsystem: Bundle.main.object(forInfoDictionaryKey: "GarminHostBundleID") as? String ?? Store.kind,
         category: "Timeline"
     )
-    func placeholder(in context: Context) -> Entry { Entry(date: .now, snapshot: .fixture()) }
+    func placeholder(in context: Context) -> Entry {
+        Entry(date: .now, snapshot: .fixture(), options: WidgetOptions(appearance: store.appearance))
+    }
     func snapshot(for configuration: GarminDisplayIntent, in context: Context) async -> Entry {
         Entry(date: .now, snapshot: context.isPreview ? .fixture() : store.read(),
               options: configuration.rawOptions.resolving(store.appearance))
     }
-    func timeline(now: Date, options: WidgetOptions = WidgetOptions()) -> Timeline<Entry> {
+    func timeline(now: Date, options: WidgetOptions = WidgetOptions(appearance: .useApp)) -> Timeline<Entry> {
         let options = options.resolving(store.appearance)
         let value = store.read()
         var entries = [Entry(date: now, snapshot: value, options: options)]
@@ -30,7 +32,7 @@ struct Provider: AppIntentTimelineProvider {
         if let value, !value.sample, value.weekEnd > entries.last!.date {
             entries.append(Entry(date: value.weekEnd, snapshot: value, options: options))
         }
-        // Retry transient failures to read the App Group without contacting Garmin.
+        // Retry transient failures to read shared storage without contacting Garmin.
         return Timeline(entries: entries, policy: value == nil ? .after(now.addingTimeInterval(900)) : .never)
     }
     func timeline(for configuration: GarminDisplayIntent, in context: Context) async -> Timeline<Entry> {
@@ -39,8 +41,9 @@ struct Provider: AppIntentTimelineProvider {
             let snapshot = timeline.entries.first?.snapshot
             let family = context.family == .systemMedium ? "medium" : "small"
             let source = snapshot.map { $0.sample ? "sample" : "saved" } ?? "empty"
+            let style = timeline.entries.first?.options.appearance.rawValue ?? "none"
             // No route, times, identifiers, readings or credentials are logged.
-            Self.log.info("Delivery \(family, privacy: .public) source=\(source, privacy: .public) streets=\(snapshot?.streetImage != nil, privacy: .public)")
+            Self.log.info("Delivery \(family, privacy: .public) source=\(source, privacy: .public) streets=\(snapshot?.streetImage != nil, privacy: .public) style=\(style, privacy: .public)")
         }
         return timeline
     }
@@ -51,7 +54,7 @@ struct WidgetFace: View {
     let entry: Entry
     var body: some View {
         Face(value: entry.snapshot, now: entry.date, medium: size == .systemMedium, options: entry.options)
-            .widgetURL(URL(string: "garminmacwidget://summary"))
+            .widgetURL(URL(string: Store.scheme + "://summary"))
             .containerBackground(for: .widget) { Paper(appearance: entry.options.appearance) }
     }
 }
@@ -64,7 +67,7 @@ struct GarminWidget: Widget {
         AppIntentConfiguration(kind: Store.kind, intent: GarminDisplayIntent.self, provider: Provider(store: Store())) {
             WidgetFace(entry: $0)
         }
-            .configurationDisplayName("Garmin Mac Widget")
+            .configurationDisplayName(LocalizedStringKey(Store.displayName))
             .description("Last run, weekly distance and recovery.")
             .supportedFamilies([.systemSmall, .systemMedium])
             .contentMarginsDisabled()

@@ -8,12 +8,13 @@ import WidgetKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let session = Session(store: Store(), preferences: .standard)
     static let icon = Bundle.main.url(forResource: "Track", withExtension: "icns")
-        .flatMap { NSImage(contentsOf: $0) } ?? TrackBadge.artwork
+        .flatMap { NSImage(contentsOf: $0) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let icon = Self.icon { NSApp.applicationIconImage = icon }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(checkForUpdates), name: NSWorkspace.didWakeNotification, object: nil)
+        session.prepareFirstLaunch()
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
         if let build, UserDefaults.standard.string(forKey: "displayBuild") != build {
             // Re-render the existing local snapshot after a layout update.
@@ -34,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct GarminApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     var body: some Scene {
-        Window("Garmin Mac Widget", id: "home") { Home(session: delegate.session) }
+        Window(Store.displayName, id: "home") { Home(session: delegate.session) }
             .windowResizability(.contentSize)
             .commands {
                 CommandGroup(replacing: .appInfo) {
@@ -101,7 +102,9 @@ final class Session {
     private(set) var disconnectPending = false
     private(set) var streets = true
     private(set) var next: Date?
-    private(set) var message = "Sample data only. Connect Garmin to see your runs."
+    static let sampleMessage = "Sample data only. Connect Garmin to see your runs."
+    static let savedMessage = "Last saved Garmin summary."
+    private(set) var message = Session.sampleMessage
     private var retryAfter: Date?
     private var failures = 0
     private let store: Store
@@ -154,7 +157,20 @@ final class Session {
                            preferences?.object(forKey: "nextSync") as? Date ?? .distantPast,
                            retryAfter ?? .distantPast)
             }
-            message = "Last saved Garmin summary."
+            message = Self.savedMessage
+        }
+    }
+
+    func prepareFirstLaunch() {
+        // The gallery can ask for a timeline before anyone clicks Refresh sample.
+        // Create once, without replacing an existing or temporarily unreadable summary.
+        guard !disconnectPending, let value, value.sample else { return }
+        do {
+            guard let url = store.file else { throw CocoaError(.fileWriteNoPermission) }
+            guard !FileManager.default.fileExists(atPath: url.path) else { return }
+            try store.save(value, createOnly: true)
+        } catch {
+            message = "Couldn’t share the sample with your widgets. Check the app installation and try Refresh sample."
         }
     }
 
@@ -166,7 +182,7 @@ final class Session {
             appearanceError = nil
             services.reload()
         } catch {
-            appearanceError = "Couldn’t save the widget style. Check the shared app group."
+            appearanceError = "Couldn’t save the widget style. Check the app’s shared storage."
         }
     }
 
@@ -219,7 +235,7 @@ final class Session {
         do {
             try store.save(snapshot)
         } catch {
-            message = "Couldn’t save. Check App Group signing for both targets."
+            message = "Couldn’t save. Check that the app can write its shared summary."
             if newKey != nil { message += " The new key wasn’t saved." }
             return false
         }
@@ -348,83 +364,83 @@ struct Home: View {
     @State private var installedSizes: [String]?
     @State private var smallOptions = WidgetOptions(appearance: .useApp)
     @State private var mediumOptions = WidgetOptions(appearance: .useApp)
+    @State private var pinned: [String] = []
     @State private var statusUnavailable = false
     @Environment(\.scenePhase) private var scenePhase
     init(session: Session) { self.session = session }
     init(store: Store) { self.init(session: Session(store: store)) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text(session.connected ? "Garmin summary" : "Run summary").font(.title.bold())
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Run summary").font(.system(size: 23, weight: .semibold))
+                    if let value = session.value, !value.sample {
+                        HStack(spacing: 5) {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            Text("Connected").fontWeight(.medium)
+                            Text("·  Updated " + value.updated.formatted(date: .abbreviated, time: .shortened))
+                                .foregroundStyle(.secondary)
+                        }.font(.callout)
+                    } else {
+                        Text("Sample data  ·  Connect Garmin to see your runs.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
                 if session.connected {
-                    Label("Connected", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                    Button("Garmin settings") { setup = true }
+                } else {
+                    Button("Connect Garmin") { setup = true }.buttonStyle(.borderedProminent)
                 }
-                Button(session.connected ? "Garmin settings" : "Connect Garmin") { setup = true }
             }
             HStack(spacing: 20) {
                 preview(false)
                 preview(true)
             }
-            VStack(alignment: .leading, spacing: 5) {
-                Picker("Default style", selection: Binding(get: { session.appearance },
-                                                           set: { session.changeAppearance($0) })) {
-                    ForEach(RunAppearance.looks, id: \.self) { style in
-                        Text(style.title).tag(style)
+            StyleChoices(session: session, pinned: pinned)
+            Divider()
+            if session.connected {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Toggle("Refresh every 30 minutes", isOn: session.autoBinding)
+                            .toggleStyle(.switch).font(.body.weight(.medium))
+                        Spacer()
+                        Button("Refresh now") { Task { await session.sync() } }
+                    }
+                    HStack {
+                        Label(session.mapStatus, systemImage: "map")
+                        Spacer()
+                        Text(session.status)
+                    }.foregroundStyle(.secondary).font(.callout)
+                    if let notes = session.value?.availability, !notes.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(notes, id: \.self) { note in Text(note).fixedSize(horizontal: false, vertical: true) }
+                        }.foregroundStyle(.secondary).font(.callout)
                     }
                 }
-                .pickerStyle(.segmented)
-                if let warning = session.appearanceError {
-                    Text(warning).foregroundStyle(.red)
-                } else if smallOptions.appearance != .useApp || mediumOptions.appearance != .useApp {
-                    Text("Choose Match app in Edit Widget to use this style on a customized widget.")
-                        .foregroundStyle(.secondary).font(.callout)
-                }
-            }
-            if session.connected {
-                HStack {
-                    Toggle("Refresh every 30 minutes", isOn: session.autoBinding)
-                        .toggleStyle(.switch)
-                    Spacer()
-                    Button("Refresh now") { Task { await session.sync() } }
-                        .buttonStyle(.borderedProminent)
-                }
             } else {
-                HStack {
-                    ForEach(Snapshot.Example.allCases, id: \.self) { mode in
-                        Button { session.showSample(mode) } label: {
-                            HStack(spacing: 4) {
-                                if mode == session.mode { Image(systemName: "checkmark") }
-                                Text(mode.rawValue)
+                HStack(spacing: 12) {
+                    Text("Preview").font(.headline)
+                    HStack(spacing: 4) {
+                        ForEach(Snapshot.Example.allCases, id: \.self) { mode in
+                            let selected = session.mode == mode
+                            Button { session.showSample(mode) } label: {
+                                Text(mode.rawValue).font(.callout.weight(selected ? .semibold : .regular))
+                                    .padding(.horizontal, 9).padding(.vertical, 5)
+                                    .background(selected ? Color.accentColor.opacity(0.16) : .clear, in: Capsule())
+                                    .contentShape(.rect)
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? [.isSelected] : [])
                         }
                     }
                     Spacer()
                     Button("Refresh sample") { session.publish(.fixture(session.mode)) }
-                        .buttonStyle(.borderedProminent)
                 }
             }
-            HStack {
-                if let run = session.value?.last {
-                    Text("Last run  " + String(run.startTimeLocal.prefix(10)))
-                }
-                Spacer()
-                Text(session.status)
-            }.foregroundStyle(.secondary)
-            if let value = session.value, !value.sample {
-                HStack {
-                    Label(session.mapStatus, systemImage: "map")
-                    Spacer()
-                    Text("Updated " + value.updated.formatted(date: .abbreviated, time: .shortened))
-                }.foregroundStyle(.secondary)
-            }
-            Text(session.message).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let notes = session.value?.availability, !notes.isEmpty {
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(notes, id: \.self) { note in Text(note).fixedSize(horizontal: false, vertical: true) }
-                }.foregroundStyle(.secondary).font(.callout)
+            if session.message != Session.sampleMessage && session.message != Session.savedMessage {
+                Text(session.message).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             HStack {
@@ -435,7 +451,7 @@ struct Home: View {
                     Spacer()
                     Text("Control-click a widget to edit it.")
                 } else {
-                    Text(installedSizes == nil ? "Checking widgets…" : "Control-click the desktop, choose Edit Widgets and search for Garmin Mac Widget.")
+                    Text(installedSizes == nil ? "Checking widgets…" : "Control-click the desktop → Edit Widgets → \(Store.displayName).")
                 }
                 Spacer()
                 Button { checkWidgets() } label: { Image(systemName: "arrow.clockwise") }
@@ -447,7 +463,7 @@ struct Home: View {
         .onChange(of: session.value?.updated) { checkWidgets() }
         .sheet(isPresented: $setup) { Setup(session: session) }
         .onOpenURL { url in
-            guard url.scheme == "garminmacwidget", url.host == "summary" else { return }
+            guard url.scheme == Store.scheme, url.host == "summary" else { return }
             NSApp.activate()
             if !session.connected && !session.busy { setup = true }
         }
@@ -460,30 +476,128 @@ struct Home: View {
             let families = ours.map(\.family)
             let names = [(WidgetFamily.systemSmall, "Small"), (.systemMedium, "Medium")]
                 .compactMap { families.contains($0.0) ? $0.1 : nil }
-            // The app previews the first instance of each family. WidgetKit
-            // independently persists every copy of a widget on the desktop.
+            // Keep units, recovery order and route color from the first copy of each size.
+            // A pinned style is reported separately so both previews always respond.
             func options(_ family: WidgetFamily) -> WidgetOptions {
                 ours.first { $0.family == family }?.widgetConfigurationIntent(of: GarminDisplayIntent.self)?.rawOptions
                     ?? WidgetOptions(appearance: .useApp)
             }
             let small = options(.systemSmall), medium = options(.systemMedium)
+            let overrides = ours.compactMap { info -> String? in
+                guard let style = info.widgetConfigurationIntent(of: GarminDisplayIntent.self)?.appearance,
+                      style != .useApp else { return nil }
+                return (info.family == .systemSmall ? "Small" : "Medium") + " · " + style.title
+            }.sorted()
             Task { @MainActor in
                 statusUnavailable = infos == nil
                 guard infos != nil else { return }
                 installedSizes = names
                 smallOptions = small
                 mediumOptions = medium
+                pinned = overrides
             }
         }
     }
 
     private func preview(_ medium: Bool) -> some View {
-        let options = (medium ? mediumOptions : smallOptions).resolving(session.appearance)
+        let options = (medium ? mediumOptions : smallOptions).previewing(session.appearance)
         return Button { setup = true } label: {
             Face(value: session.value, now: .now, medium: medium, options: options)
                 .frame(width: medium ? 344 : 164, height: 164).background(Paper(appearance: options.appearance))
+                .background {
+                    // The window is opaque. Give Clear a neutral surface to show its tint.
+                    if options.appearance == .clear { Color.primary.opacity(0.09) }
+                }
                 .clipShape(.rect(cornerRadius: 22)).shadow(color: .black.opacity(0.09), radius: 6, y: 3)
         }.buttonStyle(.plain).help(session.connected ? "Garmin settings" : "Connect Garmin")
+    }
+}
+
+private struct StyleChoices: View {
+    let session: Session
+    let pinned: [String]
+    @State private var showHelp = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Default style").font(.headline)
+                Spacer()
+                Button(session.appearance == .clear ? "About transparency" : "Colors look different?") { showHelp = true }
+                    .font(.callout).buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                    .popover(isPresented: $showHelp, arrowEdge: .bottom) { colorHelp }
+            }
+            HStack(spacing: 8) {
+                ForEach(RunAppearance.looks, id: \.self) { style in
+                    let selected = style == session.appearance
+                    Button { session.changeAppearance(style) } label: {
+                        HStack(spacing: 5) {
+                            Paper(appearance: style)
+                                .background {
+                                    if style == .clear {
+                                        Image(systemName: "checkerboard.rectangle")
+                                            .resizable().foregroundStyle(.primary.opacity(0.18))
+                                    }
+                                }
+                                .frame(width: 21, height: 21)
+                                .clipShape(.rect(cornerRadius: 6))
+                                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.primary.opacity(0.12)) }
+                                .overlay {
+                                    if selected {
+                                        Image(systemName: "checkmark").font(.caption.bold())
+                                            .foregroundStyle(style.dark(scheme) ? .white : .black)
+                                    }
+                                }
+                                .accessibilityHidden(true)
+                            Text(style.title)
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 8).padding(.horizontal, 6).frame(maxWidth: .infinity)
+                        .background(.background.opacity(0.55), in: .rect(cornerRadius: 11))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 11).strokeBorder(
+                                selected ? Color.accentColor : .primary.opacity(0.13), lineWidth: selected ? 2 : 1)
+                        }.contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
+                    .accessibilityHint("Apply to widgets set to Match app")
+                }
+            }
+            if let warning = session.appearanceError {
+                Text(warning).foregroundStyle(.red)
+            }
+            if !pinned.isEmpty {
+                Text("Pinned styles — " + pinned.joined(separator: ", ") + ". To follow this preview, Control-click a widget and choose Edit Widget → Style → Match app.")
+                    .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var colorHelp: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if session.appearance == .clear {
+                Text("Clear on your desktop").font(.headline)
+                Text("Clear uses a translucent tint and simple type. The desktop controls how much shows through. Reduce Transparency can make the background solid.")
+                if #available(macOS 26.0, *) {
+                    Text("For native glass across all icons and widgets, choose System Settings → Appearance → Icon & widget style → Clear.")
+                }
+            } else {
+                Text("Show full color on the desktop").font(.headline)
+                Text("The previews show the default in full color. macOS can dim widgets or replace their gradients with a tint.")
+                if #available(macOS 26.0, *) {
+                    Text("In System Settings → Desktop & Dock, set Dim widgets on desktop to Never. In Appearance, set Icon & widget style to Default.")
+                } else {
+                    Text("In System Settings → Desktop & Dock, set Widget style to Full-color.")
+                }
+            }
+            Text("These settings affect all desktop widgets. To use the app’s default, Control-click a Garmin widget and choose Edit Widget → Style → Match app.")
+        }
+        .fixedSize(horizontal: false, vertical: true).frame(width: 300).padding(18)
     }
 }
 
@@ -539,6 +653,10 @@ struct Setup: View {
             Toggle("Include streets from Apple Maps", isOn: $streets)
             Text("Shows the route over streets on both sizes. Sends the run area to Apple.")
                 .font(.callout).foregroundStyle(.secondary)
+#if COMMUNITY
+            Text("Community edition stores the summary and optional map in a private folder in Application Support. Other apps with access to your files can read it. Your key stays in Keychain.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+#endif
             Divider()
             Toggle("Open Garmin Mac Widget at login", isOn: Binding(
                 get: { atLogin }, set: { enable in

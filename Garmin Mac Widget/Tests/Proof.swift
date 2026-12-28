@@ -4,7 +4,6 @@ import WidgetKit
 @main
 struct Proof {
     @MainActor static func main() async throws {
-        precondition(TrackBadge.artwork?.isValid == true, "Track badge resource is missing")
         try await TransportTests.run()
         try await RawTokenTests.run()
         try await RecoveryTests.run()
@@ -21,6 +20,7 @@ struct Proof {
         print("PASS simulated sync, ZIP/FIT route, weekly miles, HRV, sleep score, resting heart rate")
         let dir = URL(filePath: CommandLine.arguments[1], directoryHint: .isDirectory)
         try checkStyles(in: dir)
+        try checkCommunity(in: dir)
         try await streetRecovery(run, in: dir)
         try await ConnectionTests.run(in: dir)
         try await AutomaticTests.run(in: dir)
@@ -74,6 +74,7 @@ struct Proof {
                             distance: 26.2*1609.344, duration: 13512), week: [13, 17, 21, 6.1, 14, 7, 26.2],
                             heart: 101, battery: nil, sleepMinutes: nil, hrv: 124, sleepScore: 100, track: Snapshot.fixture().track)
         try grid(long, "Long", now, dir)
+        checkCompactDistance(long, now)
         precondition(reloads == 3)
         let sunday = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 12))!
         let fixture = Snapshot.fixture(now: sunday)
@@ -119,6 +120,34 @@ struct Proof {
             changed.week[0]! += 0.1
             precondition(pixels(changed) != expected, "Hidden weekly distance")
         }
+    }
+
+    @MainActor private static func checkCompactDistance(_ sample: Snapshot, _ now: Date) {
+        // Only the final digit changes: 26.22 → 26.23 mi or 42.20 → 42.21 km.
+        let original = sample.last!
+        let first = Run(startTimeLocal: original.startTimeLocal, distance: 42_200, duration: 13_512)
+        let second = Run(startTimeLocal: original.startTimeLocal, distance: 42_210, duration: 13_512)
+        for units in RunUnits.allCases {
+            precondition(first.time == second.time && first.pace(in: units) == second.pace(in: units))
+            for style in RunAppearance.looks {
+                let options = WidgetOptions(units: units, appearance: style)
+                for side in [CGFloat(155), CGFloat(164)] {
+                    func pixels(_ run: Run) -> Data {
+                        var snapshot = sample
+                        snapshot.last = run
+                        let face = Face(value: snapshot, now: now, medium: false, options: options)
+                            .frame(width: side, height: side).background(Paper(appearance: style))
+                        let renderer = ImageRenderer(content: face)
+                        renderer.scale = 2
+                        return NSBitmapImageRep(cgImage: renderer.cgImage!).representation(using: .png, properties: [:])!
+                    }
+                    let baseline = pixels(first)
+                    precondition(baseline == pixels(first))
+                    precondition(baseline != pixels(second), "Truncated distance: \(style) \(units) \(side)")
+                }
+            }
+        }
+        print("PASS last distance digit visible in all Small styles at 155 and 164 points in miles and kilometers")
     }
 
     // Synthetic green streets make the image distinguishable from the route stroke and labels.
@@ -191,8 +220,8 @@ struct Proof {
                 }
             }
         }
-        precondition(checks == 576)
-        print("PASS 576 distinct-setting checks across 72 edits, two sizes, light/dark, current and expired maps")
+        precondition(checks == 720)
+        print("PASS 720 distinct-setting checks across 90 edits, two sizes, light/dark, current and expired maps")
     }
 
     @MainActor private static func displayEdits(_ run: Snapshot) -> [WidgetOptions] {

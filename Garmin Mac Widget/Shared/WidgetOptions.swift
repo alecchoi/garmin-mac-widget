@@ -62,25 +62,25 @@ enum RouteColor: String, AppEnum {
 }
 
 enum RunAppearance: String, AppEnum {
-    case useApp, track, paper, graphite, sunset
-    static let looks: [Self] = [.track, .paper, .graphite, .sunset]
+    case useApp, track, paper, graphite, sunset, clear
+    static let looks: [Self] = [.track, .paper, .graphite, .sunset, .clear]
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Widget style"
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
         .useApp: "Match app", .track: "Track", .paper: "Paper",
-        .graphite: "Graphite", .sunset: "Sunset"
+        .graphite: "Graphite", .sunset: "Sunset", .clear: "Clear"
     ]
     var title: String { self == .useApp ? "Match app" : rawValue.capitalized }
     func dark(_ scheme: ColorScheme) -> Bool {
         switch self {
-        case .track, .useApp: scheme == .dark
+        case .track, .useApp, .clear: scheme == .dark
         case .paper: false
         case .graphite, .sunset: true
         }
     }
     var typeface: Font.Design {
         switch self {
-        case .paper: .serif
         case .graphite: .monospaced
+        case .paper, .sunset, .clear: .default
         default: .rounded
         }
     }
@@ -89,13 +89,25 @@ enum RunAppearance: String, AppEnum {
 extension Store {
     private var appearanceFile: URL? { file?.deletingLastPathComponent().appending(path: "widget-style.txt") }
     var appearance: RunAppearance {
-        guard let appearanceFile, let name = try? String(contentsOf: appearanceFile, encoding: .utf8),
-              let style = RunAppearance(rawValue: name), style != .useApp else { return .track }
+        let name: String?
+        if privateFiles {
+            name = read()?.renderStyle
+        } else if let appearanceFile, let bytes = try? data(at: appearanceFile) {
+            name = String(data: bytes, encoding: .utf8)
+        } else { name = nil }
+        guard let name, let style = RunAppearance(rawValue: name), style != .useApp else { return .track }
         return style
     }
     func setAppearance(_ style: RunAppearance) throws {
-        guard let appearanceFile, style != .useApp else { throw CocoaError(.fileWriteNoPermission) }
-        try Data(style.rawValue.utf8).write(to: appearanceFile, options: .atomic)
+        guard style != .useApp else { throw CocoaError(.fileWriteNoPermission) }
+        if privateFiles {
+            guard let file, var summary = read() else { throw CocoaError(.fileReadCorruptFile) }
+            summary.renderStyle = style.rawValue
+            try write(JSONEncoder().encode(summary), to: file)
+        } else {
+            guard let appearanceFile else { throw CocoaError(.fileWriteNoPermission) }
+            try write(Data(style.rawValue.utf8), to: appearanceFile)
+        }
     }
 }
 
@@ -107,8 +119,11 @@ struct WidgetOptions: Equatable {
     var appearance: RunAppearance = .track
     func resolving(_ fallback: RunAppearance) -> Self {
         guard appearance == .useApp else { return self }
+        return previewing(fallback)
+    }
+    func previewing(_ look: RunAppearance) -> Self {
         var resolved = self
-        resolved.appearance = fallback
+        resolved.appearance = look
         return resolved
     }
     var orderedRecovery: [RecoveryMetric] { [recovery] + RecoveryMetric.allCases.filter { $0 != recovery } }

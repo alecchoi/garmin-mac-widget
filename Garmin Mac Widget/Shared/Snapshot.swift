@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import ImageIO
 
@@ -73,6 +74,8 @@ struct Snapshot: Codable {
     var heartDay: String?
     var hrvDay: String?
     var sleepScoreDay: String?
+    // Community sends its render choice inside the same widget payload.
+    var renderStyle: String?
 
     var availability: [String] {
         guard !sample else { return [] }
@@ -219,27 +222,117 @@ struct Snapshot: Codable {
 }
 
 struct Store {
-    static let kind = "GarminMacWidget"
-    let file: URL?
-    // Both signed targets use the same build setting for their entitlements and Info.plist.
-    // A build without a team must never fall back to an unshared or public directory.
-    private static var sharedDirectory: URL? {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "GarminAppGroup") as? String,
-              !group.isEmpty, !group.hasPrefix("unsigned."), !group.contains("$(") else { return nil }
-        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+#if COMMUNITY
+    static let kind = "GarminMacWidgetCommunity"
+    static let displayName = "Garmin Mac Widget Community"
+    static let scheme = "garminmacwidget-community"
+    // This variant has its own sandbox entitlements. It never tries to open
+    // the signed edition's App Group or Keychain service.
+    init() {
+        let isHost = Bundle.main.bundleIdentifier == "io.github.alecchoi.GarminMacWidget.community"
+        self.init(directory: CommunityFiles.directory(create: isHost), privateFiles: true)
     }
+#else
+    static let kind = "GarminMacWidget"
+    static let displayName = "Garmin Mac Widget"
+    static let scheme = "garminmacwidget"
+    init() {
+        // A misconfigured team build must never fall back to a different store.
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "GarminAppGroup") as? String,
+              !group.isEmpty, !group.hasPrefix("unsigned."), !group.contains("$(") else {
+            self.init(directory: nil)
+            return
+        }
+        self.init(directory: FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group))
+    }
+#endif
+    let file: URL?
+    let privateFiles: Bool
 
-    init(directory: URL? = Store.sharedDirectory) {
+    init(directory: URL?, privateFiles: Bool = false) {
+        self.privateFiles = privateFiles
         file = directory?.appending(path: "summary-v1.json")
     }
+    func data(at url: URL) throws -> Data {
+        if privateFiles { return try CommunityFiles.read(url) }
+        return try Data(contentsOf: url)
+    }
+    func write(_ data: Data, to url: URL, createOnly: Bool = false) throws {
+        if privateFiles { try CommunityFiles.write(data, to: url, createOnly: createOnly) }
+        else { try data.write(to: url, options: createOnly ? .withoutOverwriting : .atomic) }
+    }
     func read() -> Snapshot? {
-        guard let file, let data = try? Data(contentsOf: file) else { return nil }
+        guard let file, let data = try? data(at: file) else { return nil }
         guard let saved = try? JSONDecoder().decode(Snapshot.self, from: data) else { return nil }
         if saved.sample && saved.last != nil && saved.track == nil { return .fixture(now: saved.updated) }
         return saved
     }
-    func save(_ value: Snapshot) throws {
+    func save(_ value: Snapshot, createOnly: Bool = false) throws {
         guard let file else { throw CocoaError(.fileWriteNoPermission) }
-        try JSONEncoder().encode(value).write(to: file, options: .atomic)
+        var payload = value
+        if privateFiles && !createOnly { payload.renderStyle = read()?.renderStyle }
+        try write(JSONEncoder().encode(payload), to: file, createOnly: createOnly)
+    }
+}
+
+// Community distribution has no Apple signing team. Both targets stay
+// sandboxed with access to one private directory. Only the host can write.
+enum CommunityFiles {
+#if COMMUNITY
+    static func directory(create: Bool) -> URL? {
+        var user = passwd()
+        var result: UnsafeMutablePointer<passwd>?
+        var buffer = [CChar](repeating: 0, count: max(16384, sysconf(_SC_GETPW_R_SIZE_MAX)))
+        let home = buffer.withUnsafeMutableBufferPointer { bytes -> String? in
+            guard getpwuid_r(getuid(), &user, bytes.baseAddress, bytes.count, &result) == 0,
+                  result != nil, let path = user.pw_dir else { return nil }
+            return String(cString: path)
+        }
+        guard let home, home.hasPrefix("/") else { return nil }
+        let folder = URL(fileURLWithPath: home, isDirectory: true)
+            .appending(path: "Library/Application Support/Garmin Mac Widget Shared", directoryHint: .isDirectory)
+        return prepare(folder, create: create) ? folder : nil
+    }
+#endif
+
+    static func prepare(_ dir: URL, create: Bool) -> Bool {
+        if create && mkdir(dir.path, 0o700) != 0 && errno != EEXIST { return false }
+        var info = stat()
+        return lstat(dir.path, &info) == 0 && info.st_uid == getuid()
+            && info.st_mode & S_IFMT == S_IFDIR && info.st_mode & 0o777 == 0o700
+    }
+
+    static func read(_ url: URL) throws -> Data {
+        guard prepare(url.deletingLastPathComponent(), create: false) else { throw CocoaError(.fileReadNoPermission) }
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw CocoaError(.fileReadNoPermission) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_uid == getuid(), info.st_nlink == 1,
+              info.st_mode & S_IFMT == S_IFREG, info.st_mode & 0o077 == 0,
+              info.st_size <= 8_388_608 else { throw CocoaError(.fileReadNoPermission) }
+        return try handle.readToEnd() ?? Data()
+    }
+
+    static func write(_ data: Data, to url: URL, createOnly: Bool) throws {
+        let dir = url.deletingLastPathComponent()
+        guard data.count <= 8_388_608, prepare(dir, create: false) else { throw CocoaError(.fileWriteNoPermission) }
+        let temp = dir.appending(path: "." + UUID().uuidString)
+        let fd = open(temp.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else { throw CocoaError(.fileWriteNoPermission) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { _ = unlink(temp.path) }
+        do {
+            try handle.write(contentsOf: data)
+            try handle.close()
+        } catch {
+            try? handle.close()
+            throw error
+        }
+        // Rename replaces the directory entry without following the destination.
+        guard renamex_np(temp.path, url.path, createOnly ? UInt32(RENAME_EXCL) : 0) == 0 else {
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 }

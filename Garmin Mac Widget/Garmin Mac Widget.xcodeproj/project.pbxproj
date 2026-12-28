@@ -19,7 +19,7 @@
 				<key>CODE_SIGN_STYLE</key>
 				<string>Automatic</string>
 				<key>CURRENT_PROJECT_VERSION</key>
-				<string>18</string>
+				<string>22</string>
 				<key>ENABLE_HARDENED_RUNTIME</key>
 				<string>YES</string>
 				<key>REGISTER_APP_GROUPS</key>
@@ -31,7 +31,7 @@
 				<key>MACOSX_DEPLOYMENT_TARGET</key>
 				<string>14.0</string>
 				<key>MARKETING_VERSION</key>
-				<string>1.0.1</string>
+				<string>1.1.0</string>
 				<key>SDKROOT</key>
 				<string>macosx</string>
 				<key>SWIFT_OPTIMIZATION</key>
@@ -53,7 +53,7 @@
 				<key>CODE_SIGN_STYLE</key>
 				<string>Automatic</string>
 				<key>CURRENT_PROJECT_VERSION</key>
-				<string>18</string>
+				<string>22</string>
 				<key>ENABLE_HARDENED_RUNTIME</key>
 				<string>YES</string>
 				<key>REGISTER_APP_GROUPS</key>
@@ -65,7 +65,7 @@
 				<key>MACOSX_DEPLOYMENT_TARGET</key>
 				<string>14.0</string>
 				<key>MARKETING_VERSION</key>
-				<string>1.0.1</string>
+				<string>1.1.0</string>
 				<key>SDKROOT</key>
 				<string>macosx</string>
 				<key>SWIFT_OPTIMIZATION</key>
@@ -148,7 +148,6 @@
 				<string>000000000000000000000005</string>
 				<string>000000000000000000000006</string>
 				<string>0000000000000000000000B1</string>
-				<string>0000000000000000000000D1</string>
 			</array>
 			<key>isa</key>
 			<string>PBXGroup</string>
@@ -680,33 +679,7 @@
 			<key>files</key>
 			<array>
 				<string>0000000000000000000000C2</string>
-				<string>0000000000000000000000D2</string>
 			</array>
-		</dict>
-		<key>0000000000000000000000D1</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>lastKnownFileType</key>
-			<string>image.png</string>
-			<key>path</key>
-			<string>Shared/TrackBadge.png</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>0000000000000000000000D2</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>0000000000000000000000D1</string>
-		</dict>
-		<key>0000000000000000000000D3</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
-			<key>fileRef</key>
-			<string>0000000000000000000000D1</string>
 		</dict>
 		<key>0000000000000000000000D4</key>
 		<dict>
@@ -714,7 +687,6 @@
 			<string>PBXResourcesBuildPhase</string>
 			<key>files</key>
 			<array>
-				<string>0000000000000000000000D3</string>
 				<string>0000000000000000000000D5</string>
 			</array>
 		</dict>

@@ -1,39 +1,28 @@
 # Garmin Mac Widget
 
-See your last run, pace, time, street map and weekly distance on your Mac. Both **Small** and **Medium** also show resting heart rate, overnight HRV and sleep score. The widgets work on the desktop and in Notification Center.
+**[Download for Mac · 1.1.0](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.0/Garmin-Mac-Widget-1.1.0-Community.dmg)**   ·   [Install](#install-on-your-mac)   ·   [Connect Garmin](#connect-your-own-garmin)   ·   [Troubleshooting](#troubleshooting)
 
-**[Download the project ZIP](https://github.com/alecchoi/garmin-mac-widget/archive/refs/heads/main.zip)** · [Installation](#install-on-your-mac) · [Connect Garmin](#connect-your-own-garmin) · [Troubleshooting](#troubleshooting)
+See your latest run, map, pace and time alongside your mileage since Monday, resting heart rate, HRV and sleep score. Pick Small or Medium for your desktop or Notification Center.
 
-This is a **source download**. You need a Mac with macOS 14 or newer, full Xcode with the macOS 15 SDK or newer, and an Apple Development signing certificate. You build and sign the app on your own Mac. There is no prebuilt or notarized app in the ZIP.
+Free for personal use on **macOS 14 or later** with Apple silicon or Intel. The Community download includes the app and both widgets. No Xcode, Terminal or Apple developer account needed.
 
-![Track, Paper, Graphite and Sunset in both widget sizes, showing fictional routes and readings](Docs/Styles.png)
+![Small and Medium in Track, Paper, Graphite, Sunset and Clear, with fictional routes and readings](Docs/Styles.png)
 
-*All examples above use fictional data and illustrated streets. Your real routes and readings stay out of this repository.*
+*Sample data and illustrated streets. Your own readings depend on your Garmin device and sync history.*
 
 ## Install on your Mac
 
-### 1. Prepare Xcode once
+1. [Download the disk image](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.0/Garmin-Mac-Widget-1.1.0-Community.dmg) and open the **.dmg** in Downloads.
+2. Drag **Garmin Mac Widget Community** onto the **Applications** shortcut. Wait for the copy to finish, then eject the disk image.
+3. Open **Finder → Applications → Garmin Mac Widget Community**. The app starts with a clearly labeled sample.
 
-1. Install [Xcode from the Mac App Store](https://apps.apple.com/app/xcode/id497799835). Open it and finish the first-launch prompts. You only need macOS development support.
-2. Open **Xcode → Settings → Accounts**. Add your Apple Account. If you already have an Apple Development certificate, continue to **Build and install**.
-3. Select your team, open **Manage Certificates**, click **+**, then choose **Apple Development**. A Personal Team may appear under your name. Team availability and signing limits depend on [your Apple account](https://developer.apple.com/help/account/basics/about-your-developer-account).
+**First launch** · The free Community build is ad hoc signed. Apple hasn’t verified the publisher or notarized the app. macOS may block it. Only proceed if you trust this project and got the file from its [GitHub release](https://github.com/alecchoi/garmin-mac-widget/releases/tag/v1.1.0). Read [Apple’s guidance on the risks and one-app approval](https://support.apple.com/guide/mac-help/mh40617/mac). If you decide to allow this copy, look for the app in **System Settings → Privacy & Security** after trying to open it. **Open Anyway** applies to that app. Never disable Gatekeeper. Stop if macOS reports malware or a damaged file, or if your organization blocks installation.
 
-### 2. Build and install
+## Add your widgets
 
-1. [Download the ZIP](https://github.com/alecchoi/garmin-mac-widget/archive/refs/heads/main.zip). Double-click it if your browser has not already extracted it.
-2. Open the extracted folder. Find **install.sh** beside this README. You can [read the script](install.sh) before running it.
-3. Open **Terminal** with Spotlight. Type `bash` followed by **one space**, then drag **install.sh** from Finder into Terminal. Press **Return**.
-4. Wait for **Installed**. Xcode may ask to use your development certificate. If an error appears, see [Troubleshooting](#troubleshooting).
-5. In Finder, choose **Go → Home → Applications** and open **Garmin Mac Widget**. Keep the app running.
-
-The installer builds locally, checks both signatures and confirms the app and widget use the same App Group. It needs no administrator password, Garmin key or download service. You can also [build in Xcode](Garmin%20Mac%20Widget/README.md).
-
-### 3. Try the widgets with sample data
-
-1. In the app click **Sample**, then **Refresh sample**. You should see the label **Sample**.
-2. Control-click a blank spot on the desktop and select **Edit Widgets**. For Notification Center, click the clock in the menu bar, scroll down and choose **Edit Widgets**.
-3. Search for **Garmin Mac Widget**. Add the square **Small** or wide **Medium** widget, or both. Click **Done**.
-4. Click a widget to open the app. You can check the active sizes at the bottom of the app window.
+1. **Control-click a blank spot on your desktop → Edit Widgets.** For Notification Center, click the clock and scroll to **Edit Widgets**.
+2. Search for **Garmin Mac Widget Community**. Add the square **Small**, the wide **Medium**, or both. Click **Done**.
+3. Click a widget to open the app. Use **Refresh sample** to try it before connecting. The app lists the active sizes at the bottom.
 
 ## Connect your own Garmin
 
@@ -41,30 +30,42 @@ The installer builds locally, checks both signatures and confirms the app and wi
 2. In Garmin Mac Widget, click **Connect Garmin → Sign in on Garmin Connect**. Sign in on [Garmin’s website](https://connect.garmin.com/app/settings/personalApiToken).
 3. On the Personal API Key page choose **Create Key**, review Garmin’s terms, choose an expiry and select **Create**. Copy the key when it appears. Garmin shows it once. Keep it private.
 4. Back in the Mac app, paste only the key into **Personal API key**. Choose whether to enable **Include streets from Apple Maps**. This sends the map area of your run to Apple.
-5. Click **Connect**. Look for the green **Connected** label and an **Updated** time. Your existing widgets will pick up the new summary. If macOS takes a moment to redraw, leave the widgets in place.
+5. Click **Connect**. Look for the green check beside **Connected** and an **Updated** time. Your existing widgets will pick up the new summary. If macOS takes a moment to redraw, leave the widgets in place.
 
 Use only your own key for your personal, noncommercial use. The app never asks for your Garmin email or password. Read [Garmin’s Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) for key expiry, revocation and usage limits.
 
 ## Make it yours
 
-Choose **Default style** in the app to change both widgets. **Track** follows the Mac’s light or dark appearance. **Paper** uses warm white and serif numbers. **Graphite** uses monochrome labels and a monospaced distance. **Sunset** uses warm accents on a plum gradient.
+Choose a swatch under **Default style**. Both previews change immediately.
 
-To customize a single copy, Control-click the widget and choose **Edit Garmin Mac Widget**. Choose the style, miles or kilometers, first recovery metric and route color. Choose **Match app** to follow the default again. macOS may tint desktop widgets.
+- **Clear** uses a translucent tint, simple numerals and a borderless route. The sample above shows it against a blue-gray backdrop. macOS controls the final transparency. On macOS 26 or later you can also choose [System Settings → Appearance → Icon & widget style → Clear](https://support.apple.com/guide/mac-help/change-appearance-settings-mchlp1225/mac) for native glass across all icons and widgets.
+- **Track** follows light and dark mode.
+- **Paper** uses the Mac system font in dark green on cream and sage.
+- **Graphite** uses monochrome type and monospaced distance.
+- **Sunset** pairs italic numerals with an orange-to-plum gradient.
+
+To customize a single copy, Control-click the widget and choose **Edit Widget** (the menu can include the app name). Choose the style, miles or kilometers, first recovery metric and route color. Choose **Match app** to follow the default again. A pinned widget keeps its chosen style when the app default changes.
+
+**Missing colors?** macOS can [dim widgets](https://support.apple.com/guide/mac-help/mchl52be5da5/mac) and [replace gradients with its own tint](https://developer.apple.com/documentation/widgetkit/optimizing-your-widget-for-accented-rendering-mode-and-liquid-glass). The typography and map shapes still vary. For full color, these optional settings affect all desktop widgets.
+
+- On macOS 26 or later, choose **System Settings → Desktop & Dock → Dim widgets on desktop → Never**. Under **Appearance → Icon & widget style**, choose **Default**.
+- On macOS 14 or 15, choose **System Settings → Desktop & Dock → Widget style → Full-color**.
 
 | On the widget | What it means |
 | --- | --- |
 | Run distance, pace and time | The most recent run, even if it took place last week |
-| Since Monday | Running distance starting at local midnight on Monday. A new week starts at zero. The bars run Monday through Sunday. |
+| Since Monday | Running distance starting at local midnight on Monday. A new week starts at zero. The bars on Medium run Monday through Sunday. |
 | Heart | Resting heart rate in beats per minute |
 | Waveform | Last night’s average heart rate variability in milliseconds |
 | Moon | Overall sleep score out of 100 |
-| A weekday beside recovery | The source day when Garmin has no reading for today. On Small a shared weekday applies to all three readings. |
+| A weekday beside or below recovery | The source day when Garmin has no reading for today. On Small a single weekday before the row applies to all three readings. |
 | Dash or Stale | A reading is unavailable or the last sync has expired. Open the app for details. |
 
 ## Refresh and privacy
 
 - **Refresh now** syncs manually. With automatic refresh on, the app checks every 30 minutes while running and catches up when the Mac wakes. Closing its window keeps it in the menu bar. Quitting stops refresh. To start at login, use **Garmin settings → Open Garmin Mac Widget at login**.
 - Your API key lives in this Mac’s Keychain. The widget reads a local summary, simplified route and optional map. It has no network access. The host contacts Garmin and, if enabled, Apple Maps. Anyone looking at your screen may see your route and health readings.
+- Community stores its summary and optional street map in `~/Library/Application Support/Garmin Mac Widget Shared/`. The folder is private to your macOS user. Other applications with access to your files may be able to read it. The widget has read-only access. Your Garmin key is never written there.
 - To remove local data, use **Garmin settings → Disconnect**. Follow any retry message. To invalidate the key, delete it on Garmin Connect too. macOS may keep a cached widget image until the next redraw.
 - Never post a key, route, health reading, signing certificate or unedited screenshot in an issue.
 
@@ -72,14 +73,18 @@ To customize a single copy, Control-click the widget and choose **Edit Garmin Ma
 
 | Problem | What to do |
 | --- | --- |
-| No signing identity | Complete step 1. Make sure Xcode lists a valid Apple Development certificate and its private key is available on this Mac. |
-| Multiple teams | Use the [Xcode build instructions](Garmin%20Mac%20Widget/README.md) and choose the same team for both targets. |
 | Widget missing in the gallery | Start the installed app once, close and reopen Edit Widgets, then search again. Use the Mac version of the widget. |
 | It still says Sample | Click **Connect Garmin**. If you already connected on this Mac, try **Use saved key**. Check the update time and active sizes. |
 | No HRV, resting heart rate or sleep score | Sync your device and check that Garmin Connect has the reading. Each missing field gets one check for yesterday. Garmin device support and data availability vary. |
 | Route without streets | Enable streets in Garmin settings and refresh. A GPS track and successful map download are needed. The app can reuse the last valid map only for the same run. |
 | Sign-in failed | Check that the entire Personal API key is current. Paste a replacement in Garmin settings if needed. |
 | Server timeout or rate limit | Keep the app running. Retry later or wait for the displayed retry time. |
-| Updating | Quit the app from its menu bar icon, download the latest project and run the installer again with the same team. |
+| Updating | Quit the app from its menu bar icon, open the latest DMG and replace the Community app in Applications. macOS may ask you to approve the new copy or its Keychain access again. |
+
+### Already using a personal build?
+
+Community is a separate app. It cannot import your saved key or read your personal build’s data. Keep using the [source build instructions](Garmin%20Mac%20Widget/README.md) to update your personal copy, or quit it and connect Community separately. If you switch, add the Community widgets and remove the old ones.
+
+[Source and build instructions](Garmin%20Mac%20Widget/README.md) · [Release notes and checksum](https://github.com/alecchoi/garmin-mac-widget/releases/tag/v1.1.0)
 
 Independent community project. Garmin and Garmin Connect are trademarks of Garmin. This project is unaffiliated with Garmin or Apple.
