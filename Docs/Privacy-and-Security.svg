@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="281" viewBox="0 0 384 281" role="img" aria-labelledby="title description">
+  <title id="title">Where to find Open Anyway</title>
+  <desc id="description">Diagram of the path in System Settings. Choose Privacy and Security in the sidebar, scroll to Security and check that the blocked app is Garmin Mac Widget Community. Open Anyway applies only to this app.</desc>
+  <rect x=".5" y=".5" width="383" height="280" rx="19" fill="#171d27" stroke="#3c4553"/>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+    <text x="22" y="32" font-size="13" font-weight="600" fill="#bdc9db">System Settings</text>
+    <path d="M34 66V217" stroke="#49586e" stroke-width="1.5" stroke-dasharray="3 4"/>
+    <g fill="#283b54" stroke="#4974a9">
+      <circle cx="34" cy="65" r="14"/>
+      <circle cx="34" cy="128" r="14"/>
+      <circle cx="34" cy="217" r="14"/>
+    </g>
+    <g fill="none" stroke="#a6d3ff" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6">
+      <path d="M34 57l6 2v5c0 4-2.7 6.6-6 8-3.3-1.4-6-4-6-8v-5Z"/>
+      <path d="M34 122v12m-5-5 5 5 5-5"/>
+      <path d="M28 217l4 4 8-8"/>
+    </g>
+    <g fill="#fafbff" font-size="17" font-weight="600">
+      <text x="61" y="70">Privacy &amp; Security</text>
+      <text x="61" y="133">Security</text>
+      <text x="61" y="222">Open Anyway</text>
+    </g>
+    <g fill="#bbc9dc" font-size="13">
+      <text x="61" y="90">Choose it in the sidebar.</text>
+      <text x="61" y="153">Scroll down and check the app name.</text>
+      <text x="61" y="243">Only if you trust this download.</text>
+    </g>
+    <text x="61" y="175" font-size="14" fill="#9bceff" font-weight="600">Garmin Mac Widget Community</text>
+  </g>
+</svg>

@@ -1,6 +1,6 @@
 # Garmin Mac Widget
 
-**[Download for Mac · 1.1.4](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.4/Garmin-Mac-Widget-1.1.4-Community.dmg)**   ·   [Install](#install-on-your-mac)   ·   [Connect Garmin](#connect-your-own-garmin)   ·   [Troubleshooting](#troubleshooting)
+**[Download for Mac · 1.1.4](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.4/Garmin-Mac-Widget-1.1.4-Community.dmg)**   ·   [Install](#install-on-your-mac)   ·   [“Not Opened” warning](#if-macos-says-not-opened)   ·   [Connect Garmin](#connect-your-own-garmin)   ·   [Troubleshooting](#troubleshooting)
 
 See your latest run or workout alongside your running mileage since Monday, resting heart rate, HRV and sleep score. Pick Small or Medium for your desktop or Notification Center.
 
@@ -14,9 +14,27 @@ Free for personal use on **macOS 14 or later** with Apple silicon or Intel. The 
 
 1. [Download the disk image](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.4/Garmin-Mac-Widget-1.1.4-Community.dmg) and open the **.dmg** in Downloads.
 2. Drag **Garmin Mac Widget Community** onto the **Applications** shortcut. Wait for the copy to finish, then eject the disk image.
-3. Open **Finder → Applications → Garmin Mac Widget Community**. The app starts with a clearly labeled sample.
+3. Open **Finder → Applications → Garmin Mac Widget Community**. If you see the sample, [add your widgets](#add-your-widgets). If you see **“Garmin Mac Widget Community” Not Opened**, follow the steps below.
 
-**First launch** · The free Community build is ad hoc signed. Apple hasn’t verified the publisher or notarized the app. macOS may block it. Only proceed if you trust this project and got the file from its [GitHub release](https://github.com/alecchoi/garmin-mac-widget/releases/tag/v1.1.4). Read [Apple’s guidance on the risks and one-app approval](https://support.apple.com/guide/mac-help/mh40617/mac). If you decide to allow this copy, look for the app in **System Settings → Privacy & Security** after trying to open it. **Open Anyway** applies to that app. Never disable Gatekeeper. Stop if macOS reports malware or a damaged file, or if your organization blocks installation.
+### If macOS says “Not Opened”
+
+**Click Done** to close the warning and keep the app in Applications. **Move to Trash** removes it.
+
+<p>
+  <img src="Docs/Not-Opened.png" width="246" alt="Garmin Mac Widget Community Not Opened alert. Done is the lower button, below Move to Trash.">
+  <img src="Docs/Privacy-and-Security.svg" width="384" alt="Settings diagram showing Privacy &amp; Security, the Security section and Open Anyway for Garmin Mac Widget Community.">
+</p>
+
+The free Community build is ad hoc signed. Apple hasn’t verified the publisher or notarized the app. **Only continue if you trust the project and downloaded this copy from the [official project release](https://github.com/alecchoi/garmin-mac-widget/releases/tag/v1.1.4).** Stop if macOS reports malware, says the app will damage your Mac or says the file is damaged.
+
+1. Open **Apple menu → System Settings** and choose **Privacy & Security** in the sidebar.
+2. Scroll down to **Security**. Find **Garmin Mac Widget Community** in the blocked app message. [See Apple’s screenshot of this setting](https://cdsassets.apple.com/live/7WUAS350/images/macos/sequoia/macos-sequoia-system-settings-privacy-and-security-open-app-anyway.png).
+3. Click **Open Anyway** for that app. On some macOS versions, click **Open** first. Confirm the app name again, then approve the prompt and authenticate on your Mac if asked.
+4. If the app doesn’t open automatically, open it again from **Applications**. Look for the **Sample** label before connecting Garmin.
+
+**No Open Anyway button?** It appears for about an hour after a blocked launch. Try opening the app from **Applications** again, click **Done**, then return to **Privacy & Security**. On a managed Mac, ask your administrator if approval is unavailable.
+
+This creates an exception for this app only. Leave Gatekeeper and **Allow applications from** unchanged. [Read Apple’s safety guidance](https://support.apple.com/en-us/102445) · [Check the steps for your macOS version](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)
 
 ## Add your widgets
 
@@ -101,6 +119,7 @@ If you want two copies of the same size to look different, Control-click one and
 
 | Problem | What to do |
 | --- | --- |
+| “Not Opened” or “Apple could not verify” | Click **Done** and [check the warning and screenshots](#if-macos-says-not-opened) before proceeding. |
 | Widget missing in the gallery | Start the installed app once, close and reopen Edit Widgets, then search again. Use the Mac version of the widget. |
 | An older style sticks after an upgrade | Make sure the updated app is in Applications and open it. If macOS keeps the previous extension running, restart your Mac when convenient. |
 | It still says Sample | Click **Connect Garmin**. If you already connected on this Mac, try **Use saved key**. Check the update time and active sizes. |
