@@ -107,7 +107,7 @@ struct SyncServices {
     var load: () throws -> String = Vault.load
     var save: (String) throws -> Void = Vault.save
     var remove: () throws -> Void = Vault.remove
-    var fetch: (String, Bool, Bool) async throws -> Snapshot
+    var fetch: (String, Bool, Bool, Bool) async throws -> Snapshot
     var clear: () async -> Void
     var reload: () -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: Store.kind) }
     var editReload: (@MainActor () -> Void)?
@@ -120,7 +120,7 @@ struct SyncServices {
             // This app has one widget kind. Refresh every installed size together.
             WidgetCenter.shared.reloadAllTimelines()
         }
-        return Self(fetch: { try await client.fetch(key: $0, streets: $1, forceNew: $2) },
+        return Self(fetch: { try await client.fetch(key: $0, streets: $1, forceNew: $2, latestActivity: $3) },
                     clear: { await client.clear() }, editReload: { edits.request() })
     }
 }
@@ -149,6 +149,7 @@ final class Session {
     @ObservationIgnored private var scheduled: Task<Void, Never>?
     private static let retryDisconnect = "Disconnect incomplete. Open Connect Garmin and choose Retry disconnect."
 
+    var latestActivity: Bool { connected && value?.latestActivity == true }
     var connected: Bool { value?.sample == false }
     var status: String {
         if busy { return "Refreshing…" }
@@ -157,8 +158,8 @@ final class Session {
         return "Next refresh " + next.formatted(date: .omitted, time: .shortened)
     }
     var mapStatus: String {
-        guard let value, value.last != nil else { return "No recent run" }
-        guard (value.track?.count ?? 0) > 1 else { return "GPS route unavailable" }
+        guard let value, let last = value.last else { return latestActivity ? "No recent activity" : "No recent run" }
+        guard value.hasRoute else { return last.isTreadmill ? "Treadmill · Indoor" : last.title + " · No GPS route" }
         if !streets { return "Route only" }
         guard value.streetImage != nil else { return "Streets pending" }
         return "Street map"
@@ -185,7 +186,12 @@ final class Session {
         }
         value = store.read() ?? .fixture()
         if let value, value.sample {
-            mode = value.last == nil ? .missing : value.expires <= services.now() ? .stale : .complete
+            if value.last == nil { mode = .missing }
+            else if value.expires <= services.now() { mode = .stale }
+            else if value.last?.isTreadmill == true { mode = .treadmill }
+            else if value.last?.isRide == true { mode = .ride }
+            else if value.last?.sport == "strength_training" { mode = .strength }
+            else if !value.hasRoute { mode = .noGPS }
         } else if let value {
             automatic = preferences?.bool(forKey: "autoEnabled") == true
             streets = preferences?.object(forKey: "includeStreets") as? Bool ?? true
@@ -301,7 +307,7 @@ final class Session {
     }
 
     @discardableResult
-    func sync(key: String? = nil, enable: Bool? = nil, map: Bool? = nil) async -> Bool {
+    func sync(key: String? = nil, enable: Bool? = nil, map: Bool? = nil, allSports: Bool? = nil) async -> Bool {
         guard !busy else { return false }
         guard !disconnectPending || key != nil else {
             message = Self.retryDisconnect
@@ -317,7 +323,7 @@ final class Session {
         let includeStreets = map ?? streets
         do {
             let credential = try key ?? services.load()
-            var fresh = try await services.fetch(credential, includeStreets, key != nil)
+            var fresh = try await services.fetch(credential, includeStreets, key != nil, allSports ?? latestActivity)
             if key == nil && includeStreets { fresh.keepMapIfSameRun(as: value) }
             guard !fresh.sample else { throw Failure.response }
             guard commit(fresh, newKey: key) else {
@@ -414,7 +420,7 @@ struct Home: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Run summary").font(.system(size: 23, weight: .semibold))
+                    Text(session.value?.latestActivity == true ? "Activity summary" : "Run summary").font(.system(size: 23, weight: .semibold))
                     if let value = session.value, !value.sample {
                         HStack(spacing: 5) {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
@@ -450,7 +456,7 @@ struct Home: View {
                         Button("Refresh now") { Task { await session.sync() } }
                     }
                     HStack {
-                        Label(session.mapStatus, systemImage: "map")
+                        Label(session.mapStatus, systemImage: session.value?.hasRoute == true ? "map" : session.value?.last?.symbol ?? "figure.run")
                         Spacer()
                         Text(session.status)
                     }.foregroundStyle(.secondary).font(.callout)
@@ -462,20 +468,11 @@ struct Home: View {
                 }
             } else {
                 HStack(spacing: 12) {
-                    Text("Preview").font(.headline)
-                    HStack(spacing: 4) {
+                    Picker("Preview", selection: Binding(get: { session.mode }, set: { session.showSample($0) })) {
                         ForEach(Snapshot.Example.allCases, id: \.self) { mode in
-                            let selected = session.mode == mode
-                            Button { session.showSample(mode) } label: {
-                                Text(mode.rawValue).font(.callout.weight(selected ? .semibold : .regular))
-                                    .padding(.horizontal, 9).padding(.vertical, 5)
-                                    .background(selected ? Color.accentColor.opacity(0.16) : .clear, in: Capsule())
-                                    .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(selected ? [.isSelected] : [])
+                            Text(mode.rawValue).tag(mode)
                         }
-                    }
+                    }.pickerStyle(.menu).frame(width: 242)
                     Spacer()
                     Button("Refresh sample") { session.publish(.fixture(session.mode)) }
                 }
@@ -764,6 +761,8 @@ private struct LiveEditor: View {
                     .frame(width: 111)
                 choice("Metric labels", \.showLabels, \.showLabels, [true, false]) { $0 ? "Show" : "Hide" }
             }
+            Text("Please wait 10 seconds for changes to appear on your widgets.")
+                .font(.callout).foregroundStyle(.secondary)
             if let warning = session.appearanceError {
                 Text(warning).foregroundStyle(.red)
             }
@@ -819,6 +818,7 @@ struct Setup: View {
     @State private var issue: String?
     @State private var automatic: Bool
     @State private var streets: Bool
+    @State private var allSports: Bool
     @State private var atLogin = false
     @State private var loginNotice = ""
     private var trimmed: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -827,6 +827,7 @@ struct Setup: View {
         self.session = session
         _automatic = State(initialValue: session.connected ? session.automatic : true)
         _streets = State(initialValue: session.streets)
+        _allSports = State(initialValue: session.latestActivity)
     }
 
     var body: some View {
@@ -858,11 +859,17 @@ struct Setup: View {
                 Label(issue, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
+            Picker("Show on all widgets", selection: $allSports) {
+                Text("Latest run").tag(false)
+                Text("Latest activity").tag(true)
+            }.pickerStyle(.segmented)
+            Text("Latest activity includes all sports. Weekly mileage counts runs from Monday.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Toggle("Refresh every 30 minutes and when due after wake", isOn: $automatic)
             Text("Closing the window keeps the app in the menu bar. Quitting stops refresh. Your route and recovery appear on your desktop.")
                 .font(.callout).foregroundStyle(.secondary)
             Toggle("Include streets from Apple Maps", isOn: $streets)
-            Text("Shows the route over streets on both sizes. Sends the run area to Apple.")
+            Text("Sends the activity area to Apple for street maps. Workouts without GPS show stats instead.")
                 .font(.callout).foregroundStyle(.secondary)
 #if COMMUNITY
             Text("Community edition stores the summary and optional map in a private folder in Application Support. Other apps with access to your files can read it. Your key stays in Keychain.")
@@ -878,6 +885,8 @@ struct Setup: View {
                     } catch { loginNotice = "Check Login Items in System Settings." }
                 }))
             if !loginNotice.isEmpty { Text(loginNotice).font(.callout).foregroundStyle(.secondary) }
+            Text("Please wait 10 seconds for changes to appear on your widgets.")
+                .font(.callout).foregroundStyle(.secondary)
             HStack {
                 if session.connected || session.disconnectPending {
                     Button(session.disconnectPending ? "Retry disconnect" : "Disconnect", role: .destructive) {
@@ -913,7 +922,7 @@ struct Setup: View {
     private func connect(_ supplied: String?) {
         issue = nil
         Task {
-            if await session.sync(key: supplied, enable: automatic, map: streets) {
+            if await session.sync(key: supplied, enable: automatic, map: streets, allSports: allSports) {
                 key = ""
                 dismiss()
             } else {

@@ -38,7 +38,7 @@ The installer builds locally, checks both signatures and confirms the app and wi
 ## How it works
 
 - **Host** reads a Personal API key from this Mac’s Keychain, exchanges it with Garmin and refreshes the run list, route, resting heart rate, HRV and sleep score. It sends the map region to Apple Maps only with streets enabled. Short-lived authorization and the reusable track stay in memory. The app never logs credentials or readings.
-- **Shared** defines the local summary and the SwiftUI widget faces. One summary contains the most recent run, a simplified track, optional street image, weekly totals, selected readings and their dates. The personal build keeps styles in a separate local file. Changing appearance makes no network request.
+- **Shared** defines the local summary and the SwiftUI widget faces. One summary contains the selected most recent run or activity, a simplified track, optional street image, weekly totals, selected readings and their dates. The personal build keeps styles in a separate local file. Changing appearance makes no network request.
 - **Widget** reads the saved summary from local storage. It has no network entitlement. It marks an entry stale after six hours or at midnight and retires the old weekly total when Monday begins.
 - **Personal signing** uses a team-prefixed [macOS App Group](https://developer.apple.com/documentation/xcode/accessing-app-group-containers). The build settings generate the group, application ID and extension ID. Unsigned compilation alone cannot validate sharing or widget registration.
 
@@ -51,7 +51,7 @@ bash Tests/check.sh
 bash Tests/check.sh --community
 ```
 
-The first line prints the temporary directory containing the example gallery. The suite uses mock requests, isolated preferences, a synthetic FIT route and temporary storage. It checks local token handling, partial recovery, dated fallback, weekly rollover, duplicate activities, missing and stale content, street-map retention, appearance persistence, settings combinations, disconnect errors and scheduling. It does not require a live Garmin account.
+The first line prints the temporary directory containing the example gallery. The suite uses mock requests, isolated preferences, a synthetic FIT route and temporary storage. It checks local token handling, partial recovery, dated fallback, weekly rollover, activity selection across relaunches, transitions between outdoor and indoor sessions, duplicate activities, missing and stale content, street-map retention, appearance persistence, settings combinations, disconnect errors and scheduling. It does not require a live Garmin account.
 
 For live verification, add both sizes, inspect **Active widgets**, and try **Refresh now**. Click a widget, change its style, hide metric labels and verify the other size keeps its settings. Select Both and edit one field. Check that a separately customized copy keeps its own settings through a refresh. Leave the app running through the next scheduled update. Compare the date of the last run with **This week**, especially after Sunday rolls into Monday.
 

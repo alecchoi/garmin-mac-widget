@@ -4,11 +4,11 @@ import CryptoKit
 
 enum RequestStage: String {
     case login = "Sign-in"
-    case activities = "Run history"
+    case activities = "Activity history"
     case daily = "Daily summary"
     case sleep = "Sleep"
     case hrv = "HRV"
-    case download = "Run route"
+    case download = "Activity route"
 
     init(_ path: String) {
         switch path {
@@ -177,7 +177,7 @@ actor GarminClient {
         retryAfter = nil
     }
 
-    func fetch(key: String, streets: Bool, forceNew: Bool) async throws -> Snapshot {
+    func fetch(key: String, streets: Bool, forceNew: Bool, latestActivity: Bool = false) async throws -> Snapshot {
         try Task.checkCancellation()
         guard !key.isEmpty, key.utf8.allSatisfy({ (33...126).contains($0) }) else { throw Failure.invalidKey }
         let digest = SHA256.hash(data: Data(key.utf8))
@@ -318,7 +318,16 @@ actor GarminClient {
             if batch.count < 99 { break }
             if page == 4 { throw Failure.incomplete }
         }
-        if recent.isEmpty { recent = try await runsPage(path + "&start=0&limit=1") }
+        // Keep the Monday total independent of the single optional cross-sport lookup.
+        var headline: Run?
+        if latestActivity {
+            let allSports = "/activitylist-service/activities/search/activities?endDate=" + today
+                + "&start=0&limit=1&sortBy=startLocal&sortOrder=desc"
+            headline = try await runsPage(allSports).first
+            if headline?.activityType?.typeKey == nil { headline?.activityType = .init(typeKey: "workout") }
+        } else if recent.isEmpty {
+            recent = try await runsPage(path + "&start=0&limit=1")
+        }
         let heartPath = "/usersummary-service/usersummary/daily?calendarDate="
         let sleepPath = "/sleep-service/sleep/dailySleep?date="
         let hrvPath = "/hrv-service/hrv/"
@@ -328,6 +337,11 @@ actor GarminClient {
         try checkActive()
         var summary = Snapshot.build(now: now, runs: recent, daily: daily, sleep: sleep,
                                      sample: false, hrv: night?.hrvSummary?.lastNightAvg)
+        if latestActivity {
+            summary.latestActivity = true
+            summary.last = headline
+        }
+        if summary.last?.miles != nil { summary.last?.averageHR = nil }
         let id = summary.last?.activityId
         summary.last?.activityId = nil
 
@@ -362,7 +376,7 @@ actor GarminClient {
         try checkActive()
         priorReadings = prior
         summary.recoveryIssues = recoveryIssues.isEmpty ? nil : recoveryIssues
-        guard let id, id > 0 else {
+        guard summary.last?.canHaveRoute == true, let id, id > 0 else {
             route = nil
             return summary
         }

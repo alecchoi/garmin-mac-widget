@@ -83,7 +83,7 @@ struct GarminWidget: Widget {
             WidgetFace(entry: $0)
         }
             .configurationDisplayName(LocalizedStringKey(Store.displayName))
-            .description("Click the widget for live previews. Customize separately to set up just this copy.")
+            .description("Click for live previews. Please wait 10 seconds for changes to appear on your widget.")
             .supportedFamilies([.systemSmall, .systemMedium])
             .contentMarginsDisabled()
     }

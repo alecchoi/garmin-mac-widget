@@ -29,7 +29,7 @@ extension Proof {
         try store.save(sample)
         let bytes = try Data(contentsOf: store.file!)
         var reloads = 0
-        let service = SyncServices(fetch: { _,_,_ in fatalError("Styles may not fetch health data") },
+        let service = SyncServices(fetch: { _,_,_,_ in fatalError("Styles may not fetch health data") },
                                    clear: {}, reload: { reloads += 1 })
         let session = Session(store: store, services: service)
         let provider = Provider(store: store)
@@ -140,7 +140,7 @@ extension Proof {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let store = Store(directory: dir)
         let services = SyncServices(load: { fatalError("Read Keychain on first launch") },
-                                    fetch: { _, _, _ in fatalError("Fetched on first launch") },
+                                    fetch: { _, _, _, _ in fatalError("Fetched on first launch") },
                                     clear: {}, reload: {})
         let app = Session(store: store, services: services)
         app.prepareFirstLaunch()

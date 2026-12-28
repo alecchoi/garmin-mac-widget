@@ -25,7 +25,7 @@ enum AutomaticTests {
             guard let credential else { throw Failure.keychain }
             return credential
         }, save: { credential = $0 }, remove: { credential = nil },
-        fetch: { _, streets, _ in
+        fetch: { _, streets, _, _ in
             fetches += 1
             precondition(streets == expectedStreets)
             try await Task.sleep(for: .milliseconds(10))
@@ -138,5 +138,27 @@ enum AutomaticTests {
         timed.setAutomatic(false)
         precondition(timed.next == nil && !preferences.bool(forKey: "autoEnabled"))
         print("PASS timer firing, wake coalescing, launch, offline backoff, rate limits, denied key, storage failure, pause and disconnect")
+        var choices: [Bool] = []
+        var offline = false
+        let sportService = SyncServices(load: { UUID().uuidString }, fetch: { _, _, _, allSports in
+            choices.append(allSports)
+            if offline { throw Failure.response }
+            var result = snapshot(.now)
+            result.latestActivity = allSports
+            return result
+        }, clear: {}, reload: {})
+        let first = Session(store: store, services: sportService)
+        precondition(!first.latestActivity)
+        await first.sync(allSports: true)
+        let again = Session(store: store, services: sportService)
+        precondition(again.latestActivity)
+        await again.sync()
+        offline = true
+        await again.sync(allSports: false)
+        precondition(again.latestActivity && store.read()?.latestActivity == true)
+        offline = false
+        await again.sync(allSports: false)
+        precondition(!again.latestActivity && choices == [true, true, false, false])
+        print("PASS activity source persists on relaunch, refreshes and failed switches")
     }
 }

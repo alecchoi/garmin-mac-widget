@@ -188,7 +188,7 @@ struct WidgetOptions: Hashable {
 
 struct GarminDisplayIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Garmin Mac Widget"
-    static let description = IntentDescription("Click the widget to edit with live previews. Customize separately to override the app for this copy.")
+    static let description = IntentDescription("Customize separately to edit just this copy. Please wait 10 seconds for changes to appear on your widget.")
 
     @Parameter(title: "Customize separately", default: false)
     var separate: Bool

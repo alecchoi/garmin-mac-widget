@@ -132,8 +132,9 @@ struct Face: View {
     private var status: String {
         guard let value else { return "Set up" }
         if stale { return value.sample ? "Sample · stale" : "Stale" }
-        if value.sample { return "Sample" }
-        return value.last == nil ? "No run" : "Last run"
+        if value.sample { return value.last?.isRide == true ? "Sample · Ride" : "Sample" }
+        guard let activity = value.last else { return value.latestActivity == true ? "No activity" : "No run" }
+        return activity.sport == "running" ? "Last run" : activity.title
     }
     private func distanceText(_ miles: Double?, digits: Int = 1) -> String {
         guard let miles else { return "—" }
@@ -197,23 +198,23 @@ struct Face: View {
 
     private func distance(_ snapshot: Snapshot) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: medium ? 4 : 3) {
-            Text(distanceText(snapshot.last?.miles, digits: 2))
+            Text(snapshot.last?.distanceValue(options.units) ?? "—")
                 .font(.system(size: medium ? 42 : 29, weight: distanceWeight, design: typeface))
                 .italic(options.appearance == .sunset)
                 .tracking(medium ? -1.0 : -0.5)
                 .minimumScaleFactor(0.43)
-            Text(unit).font(.system(size: medium ? 16 : 11, weight: .medium))
+            Text(snapshot.last?.distanceUnit(options.units) ?? unit).font(.system(size: medium ? 16 : 11, weight: .medium))
                 .foregroundStyle(palette.muted)
         }.accessibilityElement(children: .combine)
-            .accessibilityLabel("Last run, \(distanceText(snapshot.last?.miles, digits: 2)) \(options.units.rawValue)")
+            .accessibilityLabel("\(snapshot.last?.title ?? status), \(snapshot.last?.distanceValue(options.units) ?? "—") \(snapshot.last?.distanceUnit(options.units) ?? unit)")
     }
 
     private func performance(_ snapshot: Snapshot) -> some View {
         HStack(spacing: 3) {
             if !isClear { Image(systemName: "speedometer").foregroundStyle(palette.ice).font(.system(size: 11)) }
             HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text(snapshot.last?.pace(in: options.units) ?? "—")
-                Text("/" + unit).font(.system(size: 11)).foregroundStyle(palette.muted)
+                Text(snapshot.last?.rate(options.units).value ?? "—")
+                Text(snapshot.last?.rate(options.units).unit ?? "/" + unit).font(.system(size: 11)).foregroundStyle(palette.muted)
             }
             if isClear {
                 Text("·").foregroundStyle(palette.muted).padding(.horizontal, 2)
@@ -228,6 +229,17 @@ struct Face: View {
 
     private func compact(_ snapshot: Snapshot) -> some View {
         VStack(spacing: 0) {
+            if let activity = snapshot.last, !snapshot.hasRoute {
+                workoutSummary(activity, sample: snapshot.sample)
+            } else {
+                compactWithMap(snapshot)
+            }
+            compactWeek(snapshot)
+        }
+    }
+
+    private func compactWithMap(_ snapshot: Snapshot) -> some View {
+        VStack(spacing: 0) {
             HStack(alignment: .bottom, spacing: 6) {
                 VStack(alignment: .leading, spacing: 0) {
                     compactLabel(snapshot)
@@ -235,8 +247,8 @@ struct Face: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: 3) {
                     HStack(alignment: .firstTextBaseline, spacing: 1) {
-                        Text(snapshot.last?.pace(in: options.units) ?? "—").fontWeight(.semibold)
-                        Text("/" + unit).font(.system(size: 10)).foregroundStyle(palette.muted)
+                        Text(snapshot.last?.rate(options.units).value ?? "—").fontWeight(.semibold)
+                        Text(snapshot.last?.rate(options.units).unit ?? "/" + unit).font(.system(size: 10)).foregroundStyle(palette.muted)
                     }
                     HStack(spacing: 3) {
                         Image(systemName: "stopwatch").font(.system(size: 9))
@@ -247,6 +259,11 @@ struct Face: View {
                     .accessibilityElement(children: .combine)
             }
             map(snapshot).padding(.vertical, 4)
+        }
+    }
+
+    private func compactWeek(_ snapshot: Snapshot) -> some View {
+        VStack(spacing: 0) {
             HStack(spacing: 3) {
                 if options.showLabels {
                     Text(weekTitle).foregroundStyle(palette.muted).font(.system(size: 10.5, weight: .medium))
@@ -268,7 +285,7 @@ struct Face: View {
 
     private func compactLabel(_ snapshot: Snapshot) -> some View {
         let date = snapshot.sample ? nil : snapshot.last.map { Snapshot.dateLabel(String($0.startTimeLocal.prefix(10))) }
-        let shortTitle = date != nil && !stale ? "Run" : status
+        let shortTitle = date != nil && !stale ? snapshot.last?.title ?? "Run" : status
         return HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(shortTitle).fontWeight(.semibold).foregroundStyle(stale ? palette.warning : palette.ice)
                 .widgetAccentable()
@@ -331,9 +348,86 @@ struct Face: View {
         .font(.system(size: condensed ? 10.5 : 11.5, weight: isClear ? .medium : .semibold))
     }
 
+    // With no geographic route the activity itself gets the full space.
+    // Duration becomes the primary value for sessions without distance.
+    private func workoutSummary(_ activity: Run, sample: Bool) -> some View {
+        let timed = activity.miles == nil
+        let rate = activity.rate(options.units)
+        let auxiliary = timed ? activity.meanHeart.map(String.init) : rate.value
+        let subtitle = sample ? (stale ? "Sample · stale" : "Sample") :
+            (stale ? "Stale" : Snapshot.dateLabel(String(activity.startTimeLocal.prefix(10))))
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Image(systemName: activity.symbol).accessibilityHidden(true)
+                Text(activity.title).fontWeight(.semibold)
+                Spacer(minLength: 2)
+                Text(subtitle).foregroundStyle(stale ? palette.warning : palette.muted)
+                    .font(.system(size: medium ? 12 : 10, weight: .medium))
+                    .layoutPriority(1)
+            }
+            .font(.system(size: medium ? 14 : 11))
+            .foregroundStyle(palette.ice)
+            Spacer(minLength: 1)
+            let layout = medium ? AnyLayout(HStackLayout(alignment: .center, spacing: 10)) :
+                                  AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+            layout {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(timed ? activity.time : activity.distanceValue(options.units))
+                        .font(.system(size: medium ? 46 : 34, weight: distanceWeight, design: typeface))
+                        .tracking(-1).italic(options.appearance == .sunset)
+                        .minimumScaleFactor(0.45)
+                    if !timed {
+                        Text(activity.distanceUnit(options.units))
+                            .font(.system(size: medium ? 17 : 12, weight: .medium)).foregroundStyle(palette.muted)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                if auxiliary != nil || !timed {
+                    let details = medium ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5)) :
+                                           AnyLayout(HStackLayout(spacing: 4))
+                    details {
+                        if let auxiliary {
+                            HStack(spacing: 3) {
+                                Image(systemName: timed ? "heart.fill" : "speedometer")
+                                    .foregroundStyle(timed ? palette.pulse : palette.ice)
+                                    .font(.system(size: medium ? 14 : 10))
+                                Text(auxiliary)
+                                Text(timed ? "avg bpm" : rate.unit)
+                                    .foregroundStyle(palette.muted).font(.system(size: medium ? 12 : 10))
+                            }.accessibilityElement(children: .combine)
+                        }
+                        if !timed {
+                            if !medium { Spacer(minLength: 0) }
+                            HStack(spacing: 4) {
+                                Image(systemName: "stopwatch").foregroundStyle(palette.ice)
+                                    .font(.system(size: medium ? 14 : 10))
+                                Text(activity.time)
+                            }.accessibilityElement(children: .combine)
+                        }
+                    }
+                    .font(.system(size: medium ? 20 : 12, weight: .semibold, design: typeface))
+                    .monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            Spacer(minLength: 1)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
     private func expanded(_ snapshot: Snapshot) -> some View {
         VStack(spacing: 0) {
-            GeometryReader { proxy in
+            if let activity = snapshot.last, !snapshot.hasRoute {
+                workoutSummary(activity, sample: snapshot.sample)
+            } else {
+                mappedSummary(snapshot)
+            }
+            rule.frame(height: 0.7).padding(.vertical, 7).accessibilityHidden(true)
+            expandedRecovery(snapshot)
+        }
+    }
+
+    private func mappedSummary(_ snapshot: Snapshot) -> some View {
+        GeometryReader { proxy in
                 let left = max(110, min(proxy.size.width * 0.43, 155))
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -345,9 +439,11 @@ struct Face: View {
                     }.frame(width: left, alignment: .leading)
                     map(snapshot)
                 }
-            }
-            rule.frame(height: 0.7).padding(.vertical, 7).accessibilityHidden(true)
-            HStack(alignment: .top, spacing: 6) {
+        }
+    }
+
+    private func expandedRecovery(_ snapshot: Snapshot) -> some View {
+        HStack(alignment: .top, spacing: 6) {
                 metric(weekTitle, weeklyDistance, unit: unit) { weekIcon }
                 ForEach(options.orderedRecovery, id: \.self) { item in
                     if !options.showLabels { Spacer(minLength: 0) }
@@ -358,7 +454,6 @@ struct Face: View {
                     }
                     .accessibilityLabel("\(item.datedLabel(snapshot)) \(item.reading(snapshot))\(item == .hrv ? " ms" : "")")
                 }
-            }
         }
     }
 

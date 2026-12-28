@@ -3,10 +3,90 @@ import Foundation
 import ImageIO
 
 struct Run: Codable {
+    struct ActivityType: Codable {
+        let typeKey: String?
+    }
     let startTimeLocal: String
     let distance: Double?
     let duration: Double?
     var activityId: Int64?
+    var activityType: ActivityType?
+    var hasPolyline: Bool?
+    var averageHR: Double?
+
+    var sport: String {
+        (activityType?.typeKey ?? "running").lowercased().replacingOccurrences(of: "-", with: "_")
+    }
+    var isTreadmill: Bool { sport.contains("treadmill") }
+    var canHaveRoute: Bool {
+        guard !isTreadmill, hasPolyline != false else { return false }
+        if hasPolyline == true { return true }
+        return !sport.contains("indoor") &&
+            !["strength_training", "yoga", "pilates", "pool_swimming", "lap_swimming",
+              "elliptical", "stair_climbing", "cardio", "breathwork", "meditation"].contains(sport)
+    }
+    var isRide: Bool { sport.contains("cycl") || sport.contains("biking") || sport.contains("bike") }
+    var isSwim: Bool { sport.contains("swim") }
+    var title: String {
+        if isTreadmill { return "Treadmill" }
+        switch sport {
+        case "running": return "Run"
+        case "indoor_running", "indoor_track": return "Indoor run"
+        case "track_running": return "Track run"
+        case "trail_running": return "Trail run"
+        case "virtual_run", "virtual_running": return "Virtual run"
+        case "cycling", "road_biking", "road_cycling": return "Ride"
+        case "mountain_biking": return "MTB ride"
+        case "indoor_cycling": return "Indoor ride"
+        case "walking": return "Walk"
+        case "hiking": return "Hike"
+        case "lap_swimming", "pool_swimming": return "Pool swim"
+        case "open_water_swimming": return "Open water"
+        case "strength_training": return "Strength"
+        case "indoor_rowing": return "Indoor row"
+        case "fitness_equipment", "other", "generic", "", "workout": return "Workout"
+        case "hiit": return "HIIT"
+        default: return sport.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+    var symbol: String {
+        if isRide { return "bicycle" }
+        if isSwim { return "figure.pool.swim" }
+        if isTreadmill || sport.contains("run") || sport == "indoor_track" { return "figure.run" }
+        switch sport {
+        case "walking", "hiking": return "figure.walk"
+        case "strength_training": return "dumbbell.fill"
+        case "yoga": return "figure.yoga"
+        case "rowing", "indoor_rowing": return "figure.rower"
+        default: return "figure.mixed.cardio"
+        }
+    }
+    var meanHeart: Int? {
+        guard let averageHR, (1...255).contains(averageHR) else { return nil }
+        return Int(averageHR.rounded())
+    }
+    func distanceUnit(_ units: RunUnits) -> String {
+        isSwim ? (units == .miles ? "yd" : "m") : units.symbol
+    }
+    func distanceValue(_ units: RunUnits) -> String {
+        guard let miles else { return "—" }
+        let value = isSwim ? miles * (units == .miles ? 1760 : 1609.344) : units.convert(miles: miles)
+        return value.formatted(.number.precision(.fractionLength(isSwim ? 0 : 2)))
+    }
+    func rate(_ units: RunUnits) -> (value: String, unit: String) {
+        if isRide || sport.contains("skiing") || sport.contains("skating") {
+            let suffix = units == .miles ? "mph" : "km/h"
+            guard let miles, let seconds else { return ("—", suffix) }
+            return ((units.convert(miles: miles) * 3600 / seconds).formatted(.number.precision(.fractionLength(1))), suffix)
+        }
+        if isSwim {
+            let suffix = "/100 " + distanceUnit(units)
+            guard let miles, let seconds else { return ("—", suffix) }
+            let pace = seconds * 100 / (miles * (units == .miles ? 1760 : 1609.344))
+            return (pace < 6000 ? clock(pace) : "—", suffix)
+        }
+        return (pace(in: units), "/" + units.symbol)
+    }
 
     var miles: Double? { distance.flatMap { $0 > 0 && $0 < 1e7 ? $0 / 1609.344 : nil } }
     var seconds: Double? { duration.flatMap { $0 > 0 && $0 < 1e8 ? $0 : nil } }
@@ -76,6 +156,14 @@ struct Snapshot: Codable {
     var sleepScoreDay: String?
     // Community sends its render choice inside the same widget payload.
     var renderStyle: String?
+    // Absent on snapshots written before the all-sports option.
+    var latestActivity: Bool?
+
+    var hasRoute: Bool {
+        guard last?.canHaveRoute == true, let track, let first = track.first,
+              track.count > 1, track.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return false }
+        return track.contains { $0.x != first.x || $0.y != first.y }
+    }
 
     var availability: [String] {
         guard !sample else { return [] }
@@ -125,12 +213,18 @@ struct Snapshot: Codable {
     }
 
     var streetImage: CGImage? {
-        guard let track, track.count >= 2 else { return nil }
+        guard hasRoute else { return nil }
         return streetMap.flatMap(Self.decodeStreets)
     }
 
     // Map pixels and overlay coordinates must come from the same projection.
     mutating func keepMapIfSameRun(as prior: Snapshot?) {
+        guard last?.canHaveRoute == true else {
+            track = nil
+            streetMap = nil
+            routeIdentity = nil
+            return
+        }
         guard !sample, streetImage == nil else { return }
         streetMap = nil
         guard let routeIdentity,
@@ -202,7 +296,10 @@ struct Snapshot: Codable {
                     hrv: hrv.flatMap { $0 > 0 ? $0 : nil }, sleepScore: sleep?.overall)
     }
 
-    enum Example: String, CaseIterable { case complete = "Sample", missing = "Missing", stale = "Stale" }
+    enum Example: String, CaseIterable {
+        case complete = "Outdoor run", treadmill = "Treadmill", noGPS = "Run without GPS"
+        case ride = "Ride", strength = "Strength", missing = "Missing", stale = "Stale"
+    }
     static func fixture(_ mode: Example = .complete, now: Date = .now) -> Self {
         let date = mode == .stale ? now.addingTimeInterval(-86400) : now
         let days = dates(date)
@@ -216,6 +313,21 @@ struct Snapshot: Codable {
         var result = build(now: date, runs: runs, daily: Daily(restingHeartRate: 48, bodyBatteryMostRecentValue: 82),
                      sleep: Sleep(sleepTimeSeconds: 27720, sleepScores: ["overall": .init(value: 91)]),
                      sample: true, hrv: 64)
+        switch mode {
+        case .treadmill, .noGPS:
+            result.last?.activityType = .init(typeKey: mode == .treadmill ? "treadmill_running" : "running")
+            result.last?.hasPolyline = false
+            return result
+        case .strength, .ride:
+            result.latestActivity = true
+            result.last = Run(startTimeLocal: days.last! + " 12:00:00",
+                              distance: mode == .ride ? 18.6 * 1609.344 : nil,
+                              duration: mode == .ride ? 3720 : 2580,
+                              activityType: .init(typeKey: mode == .ride ? "cycling" : "strength_training"),
+                              hasPolyline: mode == .ride, averageHR: 124)
+            if mode == .strength { return result }
+        default: break
+        }
         result.track = [[12,49],[18,43],[27,42],[31,33],[36,29],[42,32],[51,26],[54,19],[63,14],[68,17],[77,12],[92,8],[97,12],[109,9],[118,16],[116,23],[101,29],[99,38],[92,43],[80,40],[71,44],[67,52],[58,55],[52,49],[40,54],[30,51],[25,56],[17,54]].map { TrackPoint(Double($0[0])/130, Double($0[1])/64) }
         return result
     }
@@ -264,7 +376,11 @@ struct Store {
     func read() -> Snapshot? {
         guard let file, let data = try? data(at: file) else { return nil }
         guard let saved = try? JSONDecoder().decode(Snapshot.self, from: data) else { return nil }
-        if saved.sample && saved.last != nil && saved.track == nil { return .fixture(now: saved.updated) }
+        if saved.sample && saved.last?.canHaveRoute == true && saved.track == nil && saved.last?.activityType == nil {
+            var legacy = Snapshot.fixture(now: saved.updated)
+            legacy.renderStyle = saved.renderStyle
+            return legacy
+        }
         return saved
     }
     func save(_ value: Snapshot, createOnly: Bool = false) throws {

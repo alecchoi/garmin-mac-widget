@@ -8,7 +8,7 @@ extension Proof {
         let host = Store(directory: folder, privateFiles: true)
         let widget = Store(directory: folder, privateFiles: true)
         let services = SyncServices(load: { fatalError("Unexpected Keychain access") },
-                                    fetch: { _, _, _ in fatalError("Unexpected fetch") }, clear: {}, reload: {})
+                                    fetch: { _, _, _, _ in fatalError("Unexpected fetch") }, clear: {}, reload: {})
         let app = Session(store: host, services: services)
         app.prepareFirstLaunch()
         let sample = widget.read()!

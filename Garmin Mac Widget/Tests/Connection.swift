@@ -20,7 +20,7 @@ enum ConnectionTests {
         let mock = SyncServices(load: {
             guard let stored else { throw Failure.noKey }
             return stored
-        }, save: { stored = $0 }, remove: { stored = nil }, fetch: { key, map, force in
+        }, save: { stored = $0 }, remove: { stored = nil }, fetch: { key, map, force, _ in
             try await client.fetch(key: key, streets: map, forceNew: force)
         }, clear: { await client.clear() }, reload: { reloads += 1 })
         let app = Session(store: store, services: mock)
@@ -71,7 +71,7 @@ enum ConnectionTests {
                                     if denySave { throw Failure.keychain }
                                     previousKey = key
                                 }, remove: { previousKey = nil },
-                                fetch: { _, _, _ in fresh }, clear: {}, reload: { reloads += 1 })
+                                fetch: { _, _, _, _ in fresh }, clear: {}, reload: { reloads += 1 })
         let app = Session(store: store, services: mock)
         let original = UUID().uuidString
         let replacement = UUID().uuidString

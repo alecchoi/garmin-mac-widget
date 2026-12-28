@@ -38,6 +38,10 @@ struct Proof {
             let first = timeline.entries[0]
             let saved = first.snapshot!
             precondition(saved.sample && (saved.last == nil) == (mode == .missing))
+            let expected = Snapshot.fixture(mode, now: now)
+            precondition(saved.last?.sport == expected.last?.sport && saved.hasRoute == expected.hasRoute)
+            precondition(saved.last?.time == expected.last?.time && saved.latestActivity == expected.latestActivity)
+            precondition(saved.week == expected.week && saved.last?.hasPolyline == expected.last?.hasPolyline)
             precondition(timeline.entries.count == (mode == .stale ? 1 : 2))
             if mode == .complete {
                 precondition(saved.last?.pace == "7:47" && saved.last?.time == "48:34")
@@ -77,7 +81,8 @@ struct Proof {
                             heart: 101, battery: nil, sleepMinutes: nil, hrv: 124, sleepScore: 100, track: Snapshot.fixture().track)
         try grid(long, "Long", now, dir)
         checkCompactDistance(long, now)
-        precondition(reloads == 3)
+        precondition(reloads == Snapshot.Example.allCases.count)
+        try checkActivities(in: dir)
         let sunday = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 12))!
         let fixture = Snapshot.fixture(now: sunday)
         precondition(abs(fixture.total! - 27.44) < 0.001)
@@ -98,6 +103,56 @@ struct Proof {
         Session(store: Store(directory: nil)).publish(fixture) { fatalError("Unexpected reload") }
         print("PASS — host publish, widget timeline, expiry, missing, stale, week boundary, formatting, corrupt and unavailable storage")
     }
+    @MainActor private static func checkActivities(in dir: URL) throws {
+        let date = Calendar(identifier: .iso8601).date(from: DateComponents(year: 2026, month: 4, day: 11, hour: 12))!
+        let treadmill = Snapshot.fixture(.treadmill, now: date)
+        let ride = Snapshot.fixture(.ride, now: date)
+        let strength = Snapshot.fixture(.strength, now: date)
+        precondition(treadmill.last?.isTreadmill == true && treadmill.last?.rate(.miles).value == "7:47")
+        precondition(treadmill.last?.rate(.kilometers).value == "4:50" && !treadmill.hasRoute)
+        let speed = ride.last!.rate(.miles)
+        precondition(speed.unit == "mph" && speed.value == 18.0.formatted(.number.precision(.fractionLength(1))))
+        precondition(ride.last?.rate(.kilometers).unit == "km/h" && ride.hasRoute)
+        precondition(strength.last?.time == "43:00" && strength.last?.distance == nil && !strength.hasRoute)
+        precondition(ride.total == treadmill.total && strength.total == treadmill.total)
+        let swim = Run(startTimeLocal: "2026-04-11 12:00:00", distance: 500, duration: 600,
+                       activityType: .init(typeKey: "pool_swimming"))
+        precondition(swim.distanceUnit(.kilometers) == "m" && swim.distanceUnit(.miles) == "yd")
+        precondition(swim.rate(.kilometers) == ("2:00", "/100 m") && swim.rate(.miles) == ("1:50", "/100 yd"))
+        let outdoor = Snapshot.fixture(.complete, now: date)
+        let previous = Snapshot(sample: false, updated: date, last: outdoor.last, week: outdoor.week,
+                                heart: nil, battery: nil, sleepMinutes: nil, track: outdoor.track,
+                                streetMap: streetPNG(), routeIdentity: Data([1]))
+        precondition(previous.streetImage != nil)
+        for mode in [Snapshot.Example.treadmill, .noGPS] {
+            var current = previous
+            current.last = Snapshot.fixture(mode, now: date).last
+            precondition(!current.hasRoute && current.streetImage == nil)
+            current.keepMapIfSameRun(as: previous)
+            precondition(current.track == nil && current.streetMap == nil && current.routeIdentity == nil)
+        }
+        let examples: [Snapshot.Example] = [.treadmill, .noGPS, .ride, .strength]
+        let gallery = VStack(alignment: .leading, spacing: 16) {
+            Text("Sample activities").font(.headline).foregroundStyle(.white)
+            ForEach(examples, id: \.self) { mode in
+                let sample = Snapshot.fixture(mode, now: date)
+                let light = mode == .noGPS || mode == .strength
+                let look: RunAppearance = mode == .strength ? .paper : mode == .ride ? .sunset : .track
+                let options = WidgetOptions(appearance: look, showLabels: !light)
+                HStack(spacing: 16) {
+                    ForEach([false, true], id: \.self) { medium in
+                        StyledFace(value: sample, now: date, medium: medium, options: options)
+                            .frame(width: medium ? 344 : 164, height: 164)
+                            .clipShape(.rect(cornerRadius: 22))
+                    }
+                }.environment(\.colorScheme, light ? .light : .dark)
+            }
+        }.padding(22).background(Color(red: 0.12, green: 0.15, blue: 0.19))
+            .environment(\.locale, Locale(identifier: "en_US"))
+        try render(gallery, "Activities", dir)
+        print("PASS saved activity samples, pace, speed, duration, swimming units and no stale maps for GPS-free sessions")
+    }
+
     @MainActor private static func renderLabelChoices(in dir: URL) throws {
         let date = Calendar(identifier: .iso8601).date(from: DateComponents(year: 2026, month: 4, day: 11, hour: 12))!
         let sample = Snapshot.fixture(.complete, now: date)
@@ -316,7 +371,7 @@ struct Proof {
         var reloads = 0
         var serverTimeout = false
         let mock = SyncServices(load: { UUID().uuidString }, save: { _ in fatalError("Unexpected credential save") },
-                               remove: { fatalError("Unexpected credential removal") }, fetch: { _, streets, newConnection in
+                               remove: { fatalError("Unexpected credential removal") }, fetch: { _, streets, newConnection, _ in
             precondition(!newConnection)
             if serverTimeout { throw Failure.http(.login, 504) }
             if !streets { return run }
