@@ -1,6 +1,6 @@
 # Garmin Mac Widget
 
-**[Download for Mac · 1.1.4](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.4/Garmin-Mac-Widget-1.1.4-Community.dmg)**   ·   [Install](#install-on-your-mac)   ·   [“Not Opened” warning](#if-macos-says-not-opened)   ·   [Connect Garmin](#connect-your-own-garmin)   ·   [Troubleshooting](#troubleshooting)
+**[Download for Mac · 1.1.4](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.4/Garmin-Mac-Widget-1.1.4-Community.dmg)**   ·   [Install](#install-on-your-mac)   ·   [“Not Opened” warning](#if-macos-says-not-opened)   ·   [Get your API key and connect Garmin](#connect-your-own-garmin)   ·   [Troubleshooting](#troubleshooting)
 
 See your latest run or workout alongside your running mileage since Monday, resting heart rate, HRV and sleep score. Pick Small or Medium for your desktop or Notification Center.
 
@@ -43,17 +43,54 @@ This creates an exception for this app only. Keep Gatekeeper enabled. [Apple’s
 
 1. **Control-click a blank spot on your desktop → Edit Widgets.** For Notification Center, click the clock and scroll to **Edit Widgets**.
 2. Search for **Garmin Mac Widget Community**. Add the square **Small**, the wide **Medium**, or both. Click **Done**.
-3. Click a widget to open the app. Use **Refresh sample** to try it before connecting. The app lists the active sizes at the bottom.
+3. Click a widget to open the app. **Sample** means you’re seeing example data. [Connect Garmin](#connect-your-own-garmin) to see your own workouts.
+
+**Finished editing?** Click outside the **Edit Widget** menu or click **Done**. Some changes may only appear after the menu closes. Give macOS about 10 seconds to refresh.
 
 ## Connect your own Garmin
 
-1. Sync your watch with Garmin Connect.
-2. In Garmin Mac Widget, click **Connect Garmin → Sign in on Garmin Connect**. Sign in on [Garmin’s website](https://connect.garmin.com/app/settings/personalApiToken).
-3. On the Personal API Key page choose **Create Key**, review Garmin’s terms, choose an expiry and select **Create**. Copy the key when it appears. Garmin shows it once. Keep it private.
-4. Back in the Mac app, paste only the key into **Personal API key**. Choose whether to enable **Include streets from Apple Maps**. This sends the map area of a GPS activity to Apple.
-5. Click **Connect**. Look for the green check beside **Connected** and an **Updated** time. Your existing widgets will pick up the new summary. If macOS takes a moment to redraw, leave the widgets in place.
+Sync your watch with Garmin Connect first. One connection works for both widget sizes.
 
-Use only your own key for your personal, noncommercial use. The app never asks for your Garmin email or password. Read [Garmin’s Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) for key expiry, revocation and usage limits.
+### 1. Start in the Mac app
+
+Open **Garmin Mac Widget Community**. Click **Connect Garmin** in the top right.
+
+<img src="Docs/Connect-Garmin.png" width="580" alt="The Mac app showing the blue Connect Garmin button above the two sample widgets.">
+
+Click **Sign in on Garmin Connect ↗**. Sign in only on Garmin’s website. The Mac app never needs your password.
+
+<img src="Docs/Garmin-Sign-In.png" width="470" alt="The Sign in on Garmin Connect link is directly above the empty Personal API key field.">
+
+### 2. Get your key on Garmin’s website
+
+After sign-in, look for **Personal API Key**. If you land on the dashboard, [open the key page](https://connect.garmin.com/app/settings/personalApiToken) or choose **Profile & Account → Settings → Personal API Key**.
+
+1. Click **Create Key**.
+2. Read the terms and accept if you agree.
+3. Choose when the key should expire, then click **Create**.
+4. **Copy the entire key before clicking Done.** Garmin shows it only once. Never share it or include it in a screenshot.
+
+<img src="Docs/Personal-Key-Guide.svg" width="540" alt="Illustrated guide to finding Personal API Key in Garmin Connect settings, creating a key and copying it before Done.">
+
+### 3. Paste the key into the Mac app
+
+1. Return to **Garmin Mac Widget Community**. Click **Personal API key** and press **⌘V** to paste.
+2. If you don’t want to send your activity’s map area to Apple, uncheck **Include streets from Apple Maps**.
+3. Click **Connect** in the bottom right. The app saves your key in your Mac’s Keychain after a successful sync.
+
+<img src="Docs/Paste-Key.png" width="470" alt="Mac connection window with the Personal API key field near the top, optional Apple Maps checkbox and blue Connect button at bottom right.">
+
+### 4. Check that it worked
+
+Look for a green check beside **Connected** and an **Updated** time. The example below uses sample data.
+
+<img src="Docs/Garmin-Connected.png" width="580" alt="Example of the green Connected checkmark and last update time in the Mac app.">
+
+Give your widgets about 10 seconds to update. If you haven’t added one yet, [add it to your desktop](#add-your-widgets).
+
+**Still seeing Sample?** If you’ve connected on this Mac before, choose **Connect Garmin → Use saved key**. [Troubleshoot the connection](#troubleshooting).
+
+Use your own key for personal, noncommercial use. [Garmin’s setup instructions](https://support.garmin.com/en-US/?faq=HfTwLfw1Gn2A7WS1GdAMH8) · [Key expiration and replacement](https://developer.garmin.com/gc-developer-program/personal/personal-faq/)
 
 ## Choose the activity
 
@@ -75,7 +112,7 @@ The selection applies to all copies. **This week** always counts running distanc
 
 1. Choose **Small**, **Medium** or **Both**. Clicking a preview also selects that size.
 2. Hover over a style to preview the background and type together. Click once to save. Choose a distance unit, first recovery metric and route color. Set **Metric labels → Hide** for just the icons and readings. Choose **Show** to bring the captions back.
-3. The app requests a desktop refresh as soon as you click. macOS can group updates and take several seconds to redraw the desktop. Hover previews are local and skip that wait. You can close the window whenever you like.
+3. The app preview updates right away. If the macOS **Edit Widget** menu is open, click outside it or click **Done**. Some changes may only appear once the menu closes. Allow about 10 seconds for the desktop to catch up.
 
 When a widget uses separate settings, **Apply to** lets you choose which copies to edit. For example, to change the route line and hide captions everywhere, select **Both → Apply to → All copies**, then choose **Route → Pink** and **Metric labels → Hide**. Each widget keeps its style, units and reading order. The color applies to the route line over the streets. Hiding captions keeps the icons and values visible.
 
@@ -93,7 +130,11 @@ When a widget uses separate settings, **Apply to** lets you choose which copies 
 
 ### Keep one copy independent
 
-If you want two copies of the same size to look different, Control-click one and choose **Edit Widget → Customize separately**. Choose its settings and click **Done**. macOS places this system panel over the widget. Click that widget normally to preview and edit its configuration in the app. **Use Mac settings** clears the app’s changes to that configuration. Turn off **Customize separately** to follow the linked widgets instead. Widgets of the same size with identical separate settings share app edits. Choosing a different configuration in the macOS editor switches to that configuration’s saved edits, if any.
+1. Control-click a widget and choose **Edit Widget → Customize separately**.
+2. Choose its settings. Click outside the menu or click **Done** to see the widget again.
+3. For a live preview, click the widget normally to open the app.
+
+**Use Mac settings** clears app edits for that configuration. Turn off **Customize separately** to follow the linked widgets. Copies of the same size with identical separate settings share app edits. Switching configurations in the macOS editor restores any edits saved for that configuration.
 
 **Missing colors?** macOS can [dim widgets](https://support.apple.com/guide/mac-help/mchl52be5da5/mac) and [replace gradients with its own tint](https://developer.apple.com/documentation/widgetkit/optimizing-your-widget-for-accented-rendering-mode-and-liquid-glass). The typography and map shapes still vary. For full color, these optional settings affect all desktop widgets.
 
@@ -125,10 +166,11 @@ If you want two copies of the same size to look different, Control-click one and
 | “Not Opened” or “Apple could not verify” | Click **Done** and [check the warning and screenshots](#if-macos-says-not-opened) before proceeding. |
 | Widget missing in the gallery | Start the installed app once, close and reopen Edit Widgets, then search again. Use the Mac version of the widget. |
 | An older style sticks after an upgrade | Make sure the updated app is in Applications and open it. If macOS keeps the previous extension running, restart your Mac when convenient. |
-| It still says Sample | Click **Connect Garmin**. If you already connected on this Mac, try **Use saved key**. Check the update time and active sizes. |
+| It still says Sample | [Connect Garmin with your Personal API key](#connect-your-own-garmin). If you previously connected on this Mac, try **Use saved key**. |
+| I closed the key page before copying | Garmin can’t show the key again. If it’s already saved on this Mac, try **Use saved key** first. Otherwise, [review Garmin’s replacement steps](https://developer.garmin.com/gc-developer-program/personal/personal-faq/). Deleting a key stops every app that uses it from syncing. |
 | No HRV, resting heart rate or sleep score | Sync your device and check that Garmin Connect has the reading. Each missing field gets one check for yesterday. Garmin device support and data availability vary. |
 | Route without streets | Enable streets in Garmin settings and refresh. A GPS track and successful map download are needed. The app can reuse the last valid map only for the same activity. |
-| Sign-in failed | Check that the entire Personal API key is current. Paste a replacement in Garmin settings if needed. |
+| Sign-in failed or the key expired | Make sure you pasted the full key. To replace it, open **Garmin settings**, paste the new key into **New Personal API key (optional)** and click **Connect**. If you see **Connect Garmin** instead, [follow the setup steps](#connect-your-own-garmin). |
 | Server timeout or rate limit | Keep the app running. Retry later or wait for the displayed retry time. |
 | Updating | Quit the app from its menu bar icon, open the latest DMG and replace the Community app in Applications. macOS may ask you to approve the new copy or its Keychain access again. |
 
