@@ -47,7 +47,7 @@ if [[ -z "${1:-}" && -e "$destination" ]]; then
     /usr/bin/codesign --verify --strict --deep "$destination" || fail 'The existing app signature could not be verified.'
     [[ "$(/usr/bin/codesign -dvv "$destination" 2>&1 | sed -n 's/^TeamIdentifier=//p')" == "$team" ]] ||
         fail 'The installed copy uses another team. No changes were made.'
-    if /usr/bin/pgrep -x "$name" >/dev/null; then
+    if /bin/ps -ax -o comm= | /usr/bin/awk -v app="$destination/Contents/MacOS/$name" '$0 == app { running = 1 } END { exit !running }'; then
         fail 'Quit Garmin Mac Widget from its menu bar icon and run the installer again.'
     fi
 fi
@@ -77,10 +77,10 @@ if [[ "${1:-}" == "--build-only" ]]; then
 fi
 mkdir -p "$HOME/Applications"
 stage=$(mktemp -d "$HOME/Applications/.garmin-install.XXXXXXXX")
-/usr/bin/ditto "$app" "$stage/new"
-check_bundle "$stage/new" "$id"
+/usr/bin/ditto "$app" "$stage/new.app"
+check_bundle "$stage/new.app" "$id"
 if [[ -e "$destination" ]]; then mv "$destination" "$stage/previous"; fi
-if ! mv "$stage/new" "$destination"; then
+if ! mv "$stage/new.app" "$destination"; then
     if [[ -d "$stage/previous" ]]; then mv "$stage/previous" "$destination"; fi
     fail 'Could not install the app.'
 fi
