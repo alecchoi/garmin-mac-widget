@@ -88,6 +88,34 @@ struct Paper: View {
     }
 }
 
+// Keep the type, map and gradient in one replacement view. A separate system
+// background can otherwise fade at a different rate from the foreground.
+struct StyledFace: View {
+    let value: Snapshot?
+    let now: Date
+    let medium: Bool
+    let options: WidgetOptions
+    @Environment(\.widgetRenderingMode) private var rendering
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
+
+    var body: some View {
+        Face(value: value, now: now, medium: medium, options: options)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if rendering == .fullColor && showsBackground {
+                    Paper(appearance: options.appearance)
+                }
+            }
+            .id(options.appearance)
+            .transition(.identity)
+            .contentTransition(.identity)
+            .transaction { transaction in
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+    }
+}
+
 struct Face: View {
     let value: Snapshot?
     let now: Date

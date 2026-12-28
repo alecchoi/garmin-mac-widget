@@ -1,6 +1,7 @@
 import SwiftUI
 import ServiceManagement
 import WidgetKit
+import OSLog
 
 #if !PROOF
 // The scheduler belongs to the app, so closing the preview window doesn't stop it.
@@ -73,6 +74,34 @@ struct RunMenu: View {
 }
 #endif
 
+// The first choice goes straight to WidgetKit. For a burst, send the final
+// saved choice once instead of queuing every intermediate style for display.
+@MainActor
+final class EditReload {
+    private let send: () -> Void
+    private var pending: Task<Void, Never>?
+    private var last: ContinuousClock.Instant?
+
+    init(send: @escaping () -> Void) { self.send = send }
+
+    func request() {
+        pending?.cancel()
+        let now = ContinuousClock.now
+        if let last, now - last < .milliseconds(300) {
+            pending = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                guard !Task.isCancelled else { return }
+                self?.fire()
+            }
+        } else { fire() }
+    }
+
+    private func fire() {
+        last = .now
+        send()
+    }
+}
+
 struct SyncServices {
     var now: () -> Date = { .now }
     var load: () throws -> String = Vault.load
@@ -81,11 +110,18 @@ struct SyncServices {
     var fetch: (String, Bool, Bool) async throws -> Snapshot
     var clear: () async -> Void
     var reload: () -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: Store.kind) }
+    var editReload: (@MainActor () -> Void)?
 
-    static func installed() -> Self {
+    @MainActor static func installed() -> Self {
         let client = GarminClient()
+        let edits = EditReload {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? Store.kind, category: "Timeline")
+                .info("Request appearance reload")
+            // This app has one widget kind. Refresh every installed size together.
+            WidgetCenter.shared.reloadAllTimelines()
+        }
         return Self(fetch: { try await client.fetch(key: $0, streets: $1, forceNew: $2) },
-                    clear: { await client.clear() })
+                    clear: { await client.clear() }, editReload: { edits.request() })
     }
 }
 
@@ -132,7 +168,8 @@ final class Session {
         Binding(get: { self.automatic }, set: { self.setAutomatic($0) })
     }
 
-    init(store: Store, preferences: UserDefaults? = nil, services: SyncServices = .installed()) {
+    init(store: Store, preferences: UserDefaults? = nil, services: SyncServices? = nil) {
+        let services = services ?? .installed()
         self.store = store
         self.preferences = preferences
         self.services = services
@@ -180,7 +217,7 @@ final class Session {
             try store.setLayout(updated)
             layout = updated
             appearanceError = nil
-            services.reload()
+            if let reload = services.editReload { reload() } else { services.reload() }
         } catch {
             appearanceError = "Couldn’t save these edits. Check the app’s shared storage."
         }
@@ -366,6 +403,7 @@ struct Home: View {
     @State private var mediumOptions = WidgetOptions(appearance: .useApp)
     @State private var separateSizes: [String] = []
     @State private var target = EditTarget.both
+    @State private var previewStyle: RunAppearance?
     @State private var statusUnavailable = false
     @Environment(\.scenePhase) private var scenePhase
     init(session: Session) { self.session = session }
@@ -399,7 +437,7 @@ struct Home: View {
                 preview(false)
                 preview(true)
             }
-            LiveEditor(session: session, target: $target, small: previewOptions(false),
+            LiveEditor(session: session, target: $target, previewStyle: $previewStyle, small: previewOptions(false),
                        medium: previewOptions(true), separateSizes: separateSizes)
             Divider()
             if session.connected {
@@ -510,12 +548,13 @@ struct Home: View {
     private func preview(_ medium: Bool) -> some View {
         let options = previewOptions(medium)
         let size = medium ? EditTarget.medium : .small
+        let displayed = target.includes(size) ? previewStyle.map { options.previewing($0) } ?? options : options
         return Button { target = size } label: {
-            Face(value: session.value, now: .now, medium: medium, options: options)
-                .frame(width: medium ? 344 : 164, height: 164).background(Paper(appearance: options.appearance))
+            StyledFace(value: session.value, now: .now, medium: medium, options: displayed)
+                .frame(width: medium ? 344 : 164, height: 164)
                 .background {
                     // The window is opaque. Give Clear a neutral surface to show its tint.
-                    if options.appearance == .clear { Color.primary.opacity(0.09) }
+                    if displayed.appearance == .clear { Color.primary.opacity(0.09) }
                 }
                 .clipShape(.rect(cornerRadius: 22)).shadow(color: .black.opacity(0.09), radius: 6, y: 3)
                 .overlay {
@@ -557,6 +596,7 @@ extension WidgetLayout {
 private struct LiveEditor: View {
     let session: Session
     @Binding var target: EditTarget
+    @Binding var previewStyle: RunAppearance?
     let small: WidgetOptions
     let medium: WidgetOptions
     let separateSizes: [String]
@@ -585,7 +625,8 @@ private struct LiveEditor: View {
                     }
                 }.pickerStyle(.segmented).labelsHidden().frame(width: 218)
                 Spacer()
-                Text("Saves automatically").font(.callout).foregroundStyle(.secondary)
+                Text(previewStyle == nil ? "Saves automatically" : "Preview · Click to apply")
+                    .font(.callout).foregroundStyle(.secondary)
                 Button { showHelp = true } label: { Image(systemName: "questionmark.circle") }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .accessibilityLabel("Widget appearance help")
@@ -595,7 +636,10 @@ private struct LiveEditor: View {
             HStack(spacing: 8) {
                 ForEach(RunAppearance.looks, id: \.self) { style in
                     let selected = style == value(\.appearance)
-                    Button { set(\.appearance, style) } label: {
+                    Button {
+                        previewStyle = nil
+                        set(\.appearance, style)
+                    } label: {
                         HStack(spacing: 5) {
                             Paper(appearance: style)
                                 .background {
@@ -628,6 +672,10 @@ private struct LiveEditor: View {
                         }.contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .onHover { inside in
+                        if inside { previewStyle = selected ? nil : style }
+                        else if previewStyle == style { previewStyle = nil }
+                    }
                     .accessibilityAddTraits(selected ? [.isSelected] : [])
                     .accessibilityHint("Apply to the selected sizes")
                 }

@@ -46,7 +46,7 @@ struct Provider: AppIntentTimelineProvider {
             let labels = timeline.entries.first?.options.showLabels ?? true
             let style = timeline.entries.first?.options.appearance.rawValue ?? "none"
             // No route, times, identifiers, readings or credentials are logged.
-            Self.log.info("Delivery \(family, privacy: .public) source=\(source, privacy: .public) streets=\(snapshot?.streetImage != nil, privacy: .public) style=\(style, privacy: .public) labels=\(labels, privacy: .public)")
+            Self.log.info("Delivery \(family, privacy: .public) source=\(source, privacy: .public) mapBytes=\(snapshot?.streetMap != nil, privacy: .public) style=\(style, privacy: .public) labels=\(labels, privacy: .public)")
         }
         return timeline
     }
@@ -56,9 +56,9 @@ struct WidgetFace: View {
     @Environment(\.widgetFamily) private var size
     let entry: Entry
     var body: some View {
-        Face(value: entry.snapshot, now: entry.date, medium: size == .systemMedium, options: entry.options)
+        StyledFace(value: entry.snapshot, now: entry.date, medium: size == .systemMedium, options: entry.options)
             .widgetURL(URL(string: Store.scheme + (size == .systemMedium ? "://summary/medium" : "://summary/small")))
-            .containerBackground(for: .widget) { Paper(appearance: entry.options.appearance) }
+            .containerBackground(for: .widget) { Color.clear }
     }
 }
 

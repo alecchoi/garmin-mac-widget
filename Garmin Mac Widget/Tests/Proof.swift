@@ -19,6 +19,7 @@ struct Proof {
         precondition(Sleep(sleepTimeSeconds: nil, sleepScores: ["overall": .init(value: 200)]).overall == nil)
         print("PASS simulated sync, ZIP/FIT route, weekly miles, HRV, sleep score, resting heart rate")
         let dir = URL(filePath: CommandLine.arguments[1], directoryHint: .isDirectory)
+        try await checkEditBurst()
         try checkStyles(in: dir)
         try renderLabelChoices(in: dir)
         try checkCommunity(in: dir)

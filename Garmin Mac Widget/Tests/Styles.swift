@@ -2,6 +2,21 @@ import SwiftUI
 import WidgetKit
 
 extension Proof {
+    @MainActor static func checkEditBurst() async throws {
+        var lastChoice = RunAppearance.track
+        var sent = [RunAppearance]()
+        let edits = EditReload { sent.append(lastChoice) }
+        edits.request()
+        precondition(sent == [.track])
+        for choice in [RunAppearance.paper, .graphite, .sunset, .clear] {
+            lastChoice = choice
+            edits.request()
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        precondition(sent == [.track, .clear])
+        print("PASS first edit sent immediately and burst ends with only latest selection")
+    }
+
     @MainActor static func checkStyles(in dir: URL) throws {
         let path = dir.appending(path: "style-test")
         try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
@@ -153,6 +168,17 @@ extension Proof {
                     let image = NSBitmapImageRep(cgImage: ImageRenderer(content: paper).cgImage!)
                     let a = image.colorAt(x: 8, y: 8)!.usingColorSpace(.sRGB)!
                     let b = image.colorAt(x: Int(width) - 9, y: 155)!.usingColorSpace(.sRGB)!
+                    let combined = StyledFace(value: sample, now: date, medium: medium, options: .init(appearance: style))
+                        .frame(width: width, height: 164).environment(\.colorScheme, scheme)
+                    let rendered = NSBitmapImageRep(cgImage: ImageRenderer(content: combined).cgImage!)
+                    for (x, y, expected) in [(8, 8, a), (Int(width) - 9, 155, b)] {
+                        let actual = rendered.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+                        precondition(abs(expected.redComponent - actual.redComponent) < 0.02 &&
+                                     abs(expected.greenComponent - actual.greenComponent) < 0.02 &&
+                                     abs(expected.blueComponent - actual.blueComponent) < 0.02 &&
+                                     abs(expected.alphaComponent - actual.alphaComponent) < 0.02,
+                                     "Wrong background for \(style) at \(width) in \(scheme)")
+                    }
                     let delta = abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent)
                         + abs(a.blueComponent - b.blueComponent)
                     if style == .clear {
@@ -169,10 +195,9 @@ extension Proof {
                     }
                     backgrounds.insert(image.representation(using: .png, properties: [:])!)
                     // Without a gradient, typography and map geometry must still distinguish styles.
-                    let face = Face(value: sample, now: date, medium: medium, options: WidgetOptions(appearance: style))
-                        .frame(width: width, height: 164).environment(\.colorScheme, scheme)
-                        .environment(\.widgetRenderingMode, .accented)
+                    let face = combined.environment(\.widgetRenderingMode, .accented)
                     let bitmap = NSBitmapImageRep(cgImage: ImageRenderer(content: face).cgImage!)
+                    precondition(bitmap.colorAt(x: 8, y: 8)!.alphaComponent == 0)
                     tinted.insert(bitmap.representation(using: .png, properties: [:])!)
                 }
                 precondition(backgrounds.count == 5 && tinted.count == 5)

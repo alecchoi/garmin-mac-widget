@@ -1,6 +1,6 @@
 # Garmin Mac Widget
 
-**[Download for Mac · 1.1.1](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.1/Garmin-Mac-Widget-1.1.1-Community.dmg)**   ·   [Install](#install-on-your-mac)   ·   [Connect Garmin](#connect-your-own-garmin)   ·   [Troubleshooting](#troubleshooting)
+**[Download for Mac · 1.1.2](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.2/Garmin-Mac-Widget-1.1.2-Community.dmg)**   ·   [Install](#install-on-your-mac)   ·   [Connect Garmin](#connect-your-own-garmin)   ·   [Troubleshooting](#troubleshooting)
 
 See your latest run, map, pace and time alongside your mileage since Monday, resting heart rate, HRV and sleep score. Pick Small or Medium for your desktop or Notification Center.
 
@@ -12,11 +12,11 @@ Free for personal use on **macOS 14 or later** with Apple silicon or Intel. The 
 
 ## Install on your Mac
 
-1. [Download the disk image](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.1/Garmin-Mac-Widget-1.1.1-Community.dmg) and open the **.dmg** in Downloads.
+1. [Download the disk image](https://github.com/alecchoi/garmin-mac-widget/releases/download/v1.1.2/Garmin-Mac-Widget-1.1.2-Community.dmg) and open the **.dmg** in Downloads.
 2. Drag **Garmin Mac Widget Community** onto the **Applications** shortcut. Wait for the copy to finish, then eject the disk image.
 3. Open **Finder → Applications → Garmin Mac Widget Community**. The app starts with a clearly labeled sample.
 
-**First launch** · The free Community build is ad hoc signed. Apple hasn’t verified the publisher or notarized the app. macOS may block it. Only proceed if you trust this project and got the file from its [GitHub release](https://github.com/alecchoi/garmin-mac-widget/releases/tag/v1.1.1). Read [Apple’s guidance on the risks and one-app approval](https://support.apple.com/guide/mac-help/mh40617/mac). If you decide to allow this copy, look for the app in **System Settings → Privacy & Security** after trying to open it. **Open Anyway** applies to that app. Never disable Gatekeeper. Stop if macOS reports malware or a damaged file, or if your organization blocks installation.
+**First launch** · The free Community build is ad hoc signed. Apple hasn’t verified the publisher or notarized the app. macOS may block it. Only proceed if you trust this project and got the file from its [GitHub release](https://github.com/alecchoi/garmin-mac-widget/releases/tag/v1.1.2). Read [Apple’s guidance on the risks and one-app approval](https://support.apple.com/guide/mac-help/mh40617/mac). If you decide to allow this copy, look for the app in **System Settings → Privacy & Security** after trying to open it. **Open Anyway** applies to that app. Never disable Gatekeeper. Stop if macOS reports malware or a damaged file, or if your organization blocks installation.
 
 ## Add your widgets
 
@@ -39,8 +39,8 @@ Use only your own key for your personal, noncommercial use. The app never asks f
 **Click your widget normally** to open the live editor with its size selected. The controls sit below both previews.
 
 1. Choose **Small**, **Medium** or **Both**. Clicking a preview also selects that size.
-2. Pick a style, distance unit, first recovery metric and route color. Set **Metric labels → Hide** for just the icons and readings. Choose **Show** to bring the captions back.
-3. The previews update as you edit. Changes save automatically and the app asks macOS to refresh the desktop. You can close the window whenever you like.
+2. Hover over a style to preview the background and type together. Click once to save. Choose a distance unit, first recovery metric and route color. Set **Metric labels → Hide** for just the icons and readings. Choose **Show** to bring the captions back.
+3. The app requests a desktop refresh as soon as you click. macOS can group updates and take several seconds to redraw the desktop. Hover previews are local and skip that wait. You can close the window whenever you like.
 
 **Mixed** means your sizes have different choices. Editing one field under **Both** leaves every other field alone.
 
@@ -97,6 +97,6 @@ If you want two copies of the same size to look different, Control-click one and
 
 Community is a separate app. It cannot import your saved key or read your personal build’s data. Keep using the [source build instructions](Garmin%20Mac%20Widget/README.md) to update your personal copy, or quit it and connect Community separately. If you switch, add the Community widgets and remove the old ones.
 
-[Source and build instructions](Garmin%20Mac%20Widget/README.md) · [Release notes and checksum](https://github.com/alecchoi/garmin-mac-widget/releases/tag/v1.1.1)
+[Source and build instructions](Garmin%20Mac%20Widget/README.md) · [Release notes and checksum](https://github.com/alecchoi/garmin-mac-widget/releases/tag/v1.1.2)
 
 Independent community project. Garmin and Garmin Connect are trademarks of Garmin. This project is unaffiliated with Garmin or Apple.
