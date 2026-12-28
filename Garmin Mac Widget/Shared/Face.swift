@@ -106,7 +106,7 @@ struct StyledFace: View {
                     Paper(appearance: options.appearance)
                 }
             }
-            .id(options.appearance)
+            .id(options)
             .transition(.identity)
             .contentTransition(.identity)
             .transaction { transaction in
@@ -503,9 +503,13 @@ struct RouteMap: View {
                             RoundedRectangle(cornerRadius: 8).inset(by: 3).blur(radius: 4)
                         } else { Rectangle() }
                     }
-                    RouteStroke(track: track, luminous: image != nil || dark, tinted: tinted,
-                                color: routeColor, minimal: style == .clear)
-                        .widgetAccentable()
+                    let route = RouteStroke(track: track, luminous: image != nil || dark,
+                                            color: routeColor, minimal: style == .clear)
+                    if #available(macOS 15, *), tinted {
+                        ColoredRoute(route: route, height: height)
+                    } else {
+                        route
+                    }
                 } else {
                     Rectangle().fill(accent.opacity(0.055))
                     Label("No GPS route", systemImage: "map").foregroundStyle(accent)
@@ -526,24 +530,43 @@ struct RouteMap: View {
     }
 }
 
+// Preserve the selected route hue in accented widgets. Keep the map on its own
+// layer so its styling and the saved street image never depend on the line color.
+@available(macOS 15, *)
+private struct ColoredRoute: View {
+    let route: RouteStroke
+    let height: CGFloat
+    private var image: CGImage? {
+        guard height > 0, height.isFinite, height <= 512 else { return nil }
+        let renderer = ImageRenderer(content: route.frame(width: height * 2, height: height))
+        renderer.scale = 2
+        return renderer.cgImage
+    }
+    var body: some View {
+        if let image {
+            Image(decorative: image, scale: 2).resizable()
+                .widgetAccentedRenderingMode(.fullColor)
+        } else {
+            route
+        }
+    }
+}
+
 private struct RouteStroke: View {
     let track: [TrackPoint]
     let luminous: Bool
-    let tinted: Bool
     let color: RouteColor
     let minimal: Bool
     var body: some View {
         Canvas { context, size in
             let points = track.map { CGPoint(x: size.width * $0.x, y: size.height * $0.y) }
             guard let first = points.first, let last = points.last else { return }
-            let ink = tinted ? Color.primary : color.stroke(luminous: luminous)
+            let ink = color.stroke(luminous: luminous)
             let edge = luminous ? Color(red: 0, green: 0.12, blue: 0.23) : Color.white
             var path = Path()
             path.addLines(points)
             let width: CGFloat = size.width < 140 ? 2.2 : 2.6
-            if !tinted {
-                context.stroke(path, with: .color(edge.opacity(0.83)), style: StrokeStyle(lineWidth: width + 1.9, lineCap: .round, lineJoin: .round))
-            }
+            context.stroke(path, with: .color(edge.opacity(0.83)), style: StrokeStyle(lineWidth: width + 1.9, lineCap: .round, lineJoin: .round))
             context.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
             func dot(_ p: CGPoint, _ r: CGFloat) -> Path {
                 Path(ellipseIn: CGRect(x: p.x-r, y: p.y-r, width: 2*r, height: 2*r))
@@ -553,11 +576,11 @@ private struct RouteStroke: View {
                 context.fill(dot(last, 2), with: .color(edge))
                 return
             }
-            if !tinted { context.fill(dot(first, 3.2), with: .color(edge)) }
+            context.fill(dot(first, 3.2), with: .color(edge))
             context.stroke(dot(first, 3.2), with: .color(ink), lineWidth: 1.7)
-            let end = tinted ? Color.primary : Color(red: 1, green: 0.64, blue: 0.18)
+            let end = Color(red: 1, green: 0.64, blue: 0.18)
             context.stroke(dot(last, 6.5), with: .color(end.opacity(0.7)), lineWidth: 1)
-            if !tinted { context.fill(dot(last, 4.6), with: .color(edge)) }
+            context.fill(dot(last, 4.6), with: .color(edge))
             context.fill(dot(last, 3.4), with: .color(end))
         }
     }

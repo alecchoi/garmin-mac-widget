@@ -401,7 +401,8 @@ struct Home: View {
     @State private var installedSizes: [String]?
     @State private var smallOptions = WidgetOptions(appearance: .useApp)
     @State private var mediumOptions = WidgetOptions(appearance: .useApp)
-    @State private var separateSizes: [String] = []
+    @State private var copies: [WidgetCopy] = []
+    @State private var scope = EditScope.linked
     @State private var target = EditTarget.both
     @State private var previewStyle: RunAppearance?
     @State private var statusUnavailable = false
@@ -438,7 +439,7 @@ struct Home: View {
                 preview(true)
             }
             LiveEditor(session: session, target: $target, previewStyle: $previewStyle, small: previewOptions(false),
-                       medium: previewOptions(true), separateSizes: separateSizes)
+                       medium: previewOptions(true), scope: $scope, copies: copies)
             Divider()
             if session.connected {
                 VStack(alignment: .leading, spacing: 10) {
@@ -501,16 +502,26 @@ struct Home: View {
         }.frame(width: 528).padding(26).fixedSize().disabled(session.busy)
         .task(id: scenePhase) { checkWidgets() }
         .onChange(of: session.value?.updated) { checkWidgets() }
+        .onChange(of: target) {
+            previewStyle = nil
+            if case .custom(let id) = scope,
+               let copy = copies.first(where: { $0.id == id }), target != copy.size {
+                scope = .linked
+            }
+        }
         .sheet(isPresented: $setup) { Setup(session: session) }
         .onOpenURL { url in
             guard url.scheme == Store.scheme, url.host == "summary" else { return }
             NSApp.activate()
             target = EditTarget(rawValue: url.lastPathComponent) ?? .both
-            checkWidgets()
+            let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "copy" }?.value
+            scope = .linked
+            checkWidgets(opening: id)
         }
     }
 
-    private func checkWidgets() {
+    private func checkWidgets(opening copyID: String? = nil) {
         WidgetCenter.shared.getCurrentConfigurations { result in
             let infos = try? result.get()
             let ours = infos?.filter { $0.kind == Store.kind } ?? []
@@ -526,9 +537,10 @@ struct Home: View {
                 return native.first { !$0.separate }?.rawOptions ?? WidgetOptions(appearance: .useApp)
             }
             let small = options(.systemSmall), medium = options(.systemMedium)
-            let overrides = ours.compactMap { info -> String? in
-                guard info.widgetConfigurationIntent(of: GarminDisplayIntent.self)?.separate == true else { return nil }
-                return info.family == .systemSmall ? "Small" : "Medium"
+            let overrides = ours.compactMap { info -> WidgetCopy? in
+                guard let intent = info.widgetConfigurationIntent(of: GarminDisplayIntent.self),
+                      intent.separate else { return nil }
+                return WidgetCopy(medium: info.family == .systemMedium, native: intent.rawOptions)
             }
             Task { @MainActor in
                 statusUnavailable = infos == nil
@@ -536,13 +548,22 @@ struct Home: View {
                 installedSizes = names
                 smallOptions = small
                 mediumOptions = medium
-                separateSizes = Array(Set(overrides)).sorted()
+                copies = Array(Set(overrides)).sorted { $0.id < $1.id }
+                if let copyID, copies.contains(where: { $0.id == copyID && $0.size == target }) {
+                    scope = .custom(copyID)
+                } else if case .custom(let id) = scope, !copies.contains(where: { $0.id == id }) {
+                    scope = .linked
+                }
             }
         }
     }
 
     private func previewOptions(_ medium: Bool) -> WidgetOptions {
-        session.layout.resolved(medium ? mediumOptions : smallOptions, medium: medium)
+        if case .custom(let id) = scope,
+           let copy = copies.first(where: { $0.id == id && $0.medium == medium }) {
+            return session.layout.resolved(copy.native, medium: medium, separate: true)
+        }
+        return session.layout.resolved(medium ? mediumOptions : smallOptions, medium: medium)
     }
 
     private func preview(_ medium: Bool) -> some View {
@@ -575,10 +596,28 @@ enum EditTarget: String, CaseIterable {
     func includes(_ size: Self) -> Bool { self == .both || self == size }
 }
 
+enum EditScope: Hashable {
+    case linked, all, custom(String)
+}
+
+extension WidgetCopy {
+    var size: EditTarget { medium ? .medium : .small }
+}
+
 extension WidgetLayout {
     // Editing both sizes changes just one field. Preserve the other choices for each size.
-    func editing<T>(_ target: EditTarget, _ key: WritableKeyPath<WidgetEdits, T?>, _ value: T) -> Self {
+    func editing<T>(_ target: EditTarget, _ key: WritableKeyPath<WidgetEdits, T?>, _ value: T,
+                    scope: EditScope = .linked, copies: [WidgetCopy] = []) -> Self {
         var copy = self
+        if scope != .linked {
+            var edits = copyEdits ?? [:]
+            for profile in copies where target.includes(profile.size) {
+                guard scope == .all || scope == .custom(profile.id) else { continue }
+                edits[profile.id, default: WidgetEdits()][keyPath: key] = value
+            }
+            if !edits.isEmpty { copy.copyEdits = edits }
+            if scope != .all { return copy }
+        }
         if target.includes(.small) {
             var edits = smallEdits ?? WidgetEdits()
             edits[keyPath: key] = value
@@ -599,21 +638,56 @@ private struct LiveEditor: View {
     @Binding var previewStyle: RunAppearance?
     let small: WidgetOptions
     let medium: WidgetOptions
-    let separateSizes: [String]
+    @Binding var scope: EditScope
+    let copies: [WidgetCopy]
     @State private var showHelp = false
     @Environment(\.colorScheme) private var scheme
 
     private func value<T: Equatable>(_ key: KeyPath<WidgetOptions, T>) -> T? {
         if target == .both && small[keyPath: key] != medium[keyPath: key] { return nil }
-        return (target == .medium ? medium : small)[keyPath: key]
+        let value = (target == .medium ? medium : small)[keyPath: key]
+        if scope == .all {
+            for copy in copies where target.includes(copy.size) {
+                let resolved = session.layout.resolved(copy.native, medium: copy.medium, separate: true)
+                if resolved[keyPath: key] != value { return nil }
+            }
+        }
+        return value
     }
 
     private func set<T>(_ key: WritableKeyPath<WidgetEdits, T?>, _ newValue: T) {
-        let layout = session.layout.editing(target, key, newValue)
+        let layout = session.layout.editing(target, key, newValue, scope: scope, copies: copies)
         session.editWidgets(layout)
     }
 
     private var clearSelected: Bool { value(\.appearance) == .clear }
+
+    private var copyPicker: some View {
+        HStack {
+            Picker("Apply to", selection: $scope) {
+                Text("Linked widgets").tag(EditScope.linked)
+                Text("All copies").tag(EditScope.all)
+                if target != .both {
+                    ForEach(Array(copies.filter { $0.size == target }.enumerated()), id: \.element.id) { index, copy in
+                        let current = session.layout.resolved(copy.native, medium: copy.medium, separate: true)
+                        Text("Copy \(index + 1) · \(current.appearance.title)")
+                            .tag(EditScope.custom(copy.id))
+                    }
+                }
+            }.pickerStyle(.menu).frame(width: 263)
+            Spacer()
+            if case .custom(let id) = scope {
+                Button("Use Mac settings") {
+                    var layout = session.layout
+                    layout.copyEdits?[id] = nil
+                    session.editWidgets(layout)
+                }.disabled(session.layout.copyEdits?[id] == nil)
+            } else {
+                Text(scope == .all ? "Includes separate widgets" : "Excludes separate widgets")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -633,6 +707,7 @@ private struct LiveEditor: View {
                     .help("Appearance and desktop settings")
                     .popover(isPresented: $showHelp, arrowEdge: .bottom) { colorHelp }
             }
+            if copies.contains(where: { target.includes($0.size) }) { copyPicker }
             HStack(spacing: 8) {
                 ForEach(RunAppearance.looks, id: \.self) { style in
                     let selected = style == value(\.appearance)
@@ -691,10 +766,6 @@ private struct LiveEditor: View {
             }
             if let warning = session.appearanceError {
                 Text(warning).foregroundStyle(.red)
-            }
-            if !separateSizes.isEmpty {
-                Text("Separate settings (\(separateSizes.joined(separator: ", "))). To use these previews, Control-click the widget, choose Edit Widget and turn off Customize separately.")
-                    .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

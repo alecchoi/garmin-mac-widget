@@ -100,22 +100,23 @@ struct WidgetLayout: Codable, Equatable {
     var defaultStyle: RunAppearance = .track
     var smallEdits: WidgetEdits?
     var mediumEdits: WidgetEdits?
+    var copyEdits: [String: WidgetEdits]?
 
     // Read existing complete profiles and keep saving only the fields actually set.
     enum CodingKeys: String, CodingKey {
-        case defaultStyle
+        case defaultStyle, copyEdits
         case smallEdits = "small"
         case mediumEdits = "medium"
     }
 
     func resolved(_ native: WidgetOptions, medium: Bool, separate: Bool = false) -> WidgetOptions {
-        let edits = medium ? mediumEdits : smallEdits
-        let style = edits?.appearance ?? defaultStyle
-        if separate { return native.resolving(style) }
+        let linked = medium ? mediumEdits : smallEdits
+        let edits = separate ? copyEdits?[WidgetCopy(medium: medium, native: native).id] : linked
+        let fallback = separate ? (linked?.appearance ?? defaultStyle) : defaultStyle
         return WidgetOptions(units: edits?.units ?? native.units,
                              recovery: edits?.recovery ?? native.recovery,
                              routeColor: edits?.routeColor ?? native.routeColor,
-                             appearance: edits?.appearance ?? native.resolving(defaultStyle).appearance,
+                             appearance: edits?.appearance ?? native.resolving(fallback).appearance,
                              showLabels: edits?.showLabels ?? native.showLabels)
     }
 }
@@ -155,7 +156,19 @@ extension Store {
     }
 }
 
-struct WidgetOptions: Equatable {
+// WidgetKit exposes a configuration, not a persistent placement ID. Identical
+// custom configurations share edits. A different native configuration wins.
+struct WidgetCopy: Identifiable, Hashable {
+    let medium: Bool
+    let native: WidgetOptions
+    var id: String {
+        [medium ? "m" : "s", native.appearance.rawValue, native.units.rawValue,
+         native.recovery.rawValue, native.routeColor.rawValue, native.showLabels ? "1" : "0"]
+            .joined(separator: "-")
+    }
+}
+
+struct WidgetOptions: Hashable {
     var units: RunUnits = .miles
     var recovery: RecoveryMetric = .restingHeart
     var routeColor: RouteColor = .cyan

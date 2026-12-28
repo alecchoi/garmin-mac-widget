@@ -6,6 +6,12 @@ struct Entry: TimelineEntry {
     let date: Date
     let snapshot: Snapshot?
     var options = WidgetOptions()
+    var copyID: String?
+
+    func link(medium: Bool) -> URL? {
+        let base = Store.scheme + (medium ? "://summary/medium" : "://summary/small")
+        return URL(string: base + (copyID.map { "?copy=" + $0 } ?? ""))
+    }
 }
 
 struct Provider: AppIntentTimelineProvider {
@@ -18,20 +24,24 @@ struct Provider: AppIntentTimelineProvider {
         Entry(date: .now, snapshot: .fixture(), options: store.layout.resolved(WidgetOptions(appearance: .useApp), medium: context.family == .systemMedium))
     }
     func snapshot(for configuration: GarminDisplayIntent, in context: Context) async -> Entry {
-        Entry(date: .now, snapshot: context.isPreview ? .fixture() : store.read(),
-              options: store.layout.resolved(configuration.rawOptions, medium: context.family == .systemMedium, separate: configuration.separate))
+        let medium = context.family == .systemMedium
+        let raw = configuration.rawOptions
+        return Entry(date: .now, snapshot: context.isPreview ? .fixture() : store.read(),
+                     options: store.layout.resolved(raw, medium: medium, separate: configuration.separate),
+                     copyID: configuration.separate ? WidgetCopy(medium: medium, native: raw).id : nil)
     }
     func timeline(now: Date, options: WidgetOptions = WidgetOptions(appearance: .useApp),
                   medium: Bool = false, separate: Bool = false) -> Timeline<Entry> {
+        let copyID = separate ? WidgetCopy(medium: medium, native: options).id : nil
         let options = store.layout.resolved(options, medium: medium, separate: separate)
         let value = store.read()
-        var entries = [Entry(date: now, snapshot: value, options: options)]
+        var entries = [Entry(date: now, snapshot: value, options: options, copyID: copyID)]
         if let value, value.expires > now {
-            entries.append(Entry(date: value.expires, snapshot: value, options: options))
+            entries.append(Entry(date: value.expires, snapshot: value, options: options, copyID: copyID))
         }
         // Retire the old week's miles on Monday even if the Mac misses a sync.
         if let value, !value.sample, value.weekEnd > entries.last!.date {
-            entries.append(Entry(date: value.weekEnd, snapshot: value, options: options))
+            entries.append(Entry(date: value.weekEnd, snapshot: value, options: options, copyID: copyID))
         }
         // Retry transient failures to read shared storage without contacting Garmin.
         return Timeline(entries: entries, policy: value == nil ? .after(now.addingTimeInterval(900)) : .never)
@@ -45,8 +55,10 @@ struct Provider: AppIntentTimelineProvider {
             let source = snapshot.map { $0.sample ? "sample" : "saved" } ?? "empty"
             let labels = timeline.entries.first?.options.showLabels ?? true
             let style = timeline.entries.first?.options.appearance.rawValue ?? "none"
+            let route = timeline.entries.first?.options.routeColor.rawValue ?? "none"
+            let separate = configuration.separate
             // No route, times, identifiers, readings or credentials are logged.
-            Self.log.info("Delivery \(family, privacy: .public) source=\(source, privacy: .public) mapBytes=\(snapshot?.streetMap != nil, privacy: .public) style=\(style, privacy: .public) labels=\(labels, privacy: .public)")
+            Self.log.info("Delivery \(family, privacy: .public) source=\(source, privacy: .public) mapBytes=\(snapshot?.streetMap != nil, privacy: .public) style=\(style, privacy: .public) labels=\(labels, privacy: .public) route=\(route, privacy: .public) separate=\(separate, privacy: .public)")
         }
         return timeline
     }
@@ -57,7 +69,7 @@ struct WidgetFace: View {
     let entry: Entry
     var body: some View {
         StyledFace(value: entry.snapshot, now: entry.date, medium: size == .systemMedium, options: entry.options)
-            .widgetURL(URL(string: Store.scheme + (size == .systemMedium ? "://summary/medium" : "://summary/small")))
+            .widgetURL(entry.link(medium: size == .systemMedium))
             .containerBackground(for: .widget) { Color.clear }
     }
 }

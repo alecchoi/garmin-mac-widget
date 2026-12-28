@@ -25,6 +25,7 @@ extension Proof {
         let sample = Snapshot.fixture(now: day)
         try checkFirstLaunch(in: dir)
         checkAppearancePixels(sample, at: day)
+        checkRouteAndCaptions(sample, at: day)
         try store.save(sample)
         let bytes = try Data(contentsOf: store.file!)
         var reloads = 0
@@ -79,6 +80,7 @@ extension Proof {
         precondition(expiring.entries.allSatisfy { $0.options.appearance == .clear && !$0.options.showLabels && $0.options.recovery == .hrv })
         let independent = provider.timeline(now: day, options: medium, medium: true, separate: true)
         precondition(independent.entries.allSatisfy { $0.options == medium })
+        try checkIndependentCopies(in: dir, sample: sample, at: day)
         let third = second.editing(.small, \.routeColor, .pink)
         precondition(third.mediumEdits == second.mediumEdits && third.smallEdits?.routeColor == .pink)
         opened.editWidgets(third)
@@ -154,6 +156,87 @@ extension Proof {
         let result = try Data(contentsOf: store.file!)
         precondition(result == unreadable)
         print("PASS first launch shares only a labeled sample and preserves existing summaries")
+    }
+
+    @MainActor private static func checkIndependentCopies(in dir: URL, sample: Snapshot, at date: Date) throws {
+        let path = dir.appending(path: "multi-copy")
+        try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+        let store = Store(directory: path)
+        try store.save(sample)
+        let provider = Provider(store: store)
+        let separate = WidgetOptions(units: .miles, recovery: .hrv, routeColor: .mint, appearance: .sunset)
+        let profile = WidgetCopy(medium: true, native: separate)
+        let copies = [profile]
+        let original = WidgetLayout(smallEdits: .init(appearance: .clear),
+                                    mediumEdits: .init(units: .kilometers, recovery: .sleepScore, appearance: .track))
+        let changed = original.editing(.both, \.routeColor, .pink, scope: .all, copies: copies)
+                              .editing(.both, \.showLabels, false, scope: .all, copies: copies)
+        try store.setLayout(changed)
+        for size in [true, false] {
+            let entries = provider.timeline(now: date, medium: size).entries
+            precondition(entries.allSatisfy { !$0.options.showLabels && $0.options.routeColor == .pink &&
+                $0.options.appearance == (size ? .track : .clear) && $0.copyID == nil })
+        }
+        let custom = provider.timeline(now: date, options: separate, medium: true, separate: true)
+        precondition(custom.entries.allSatisfy { !$0.options.showLabels && $0.options.routeColor == .pink &&
+            $0.options.appearance == .sunset && $0.options.recovery == .hrv && $0.options.units == .miles &&
+            $0.link(medium: true)?.query == "copy=" + profile.id })
+        let reset = changed.editing(.medium, \.showLabels, true, scope: .custom(profile.id), copies: copies)
+        precondition(reset.resolved(separate, medium: true, separate: true).showLabels)
+        precondition(!reset.resolved(.init(), medium: true).showLabels)
+        let different = separate.previewing(.paper)
+        precondition(reset.resolved(different, medium: true, separate: true) == different)
+        print("PASS all copies receive Pink and Hide while retaining their independent styles, units, links and order")
+    }
+
+    @MainActor private static func checkRouteAndCaptions(_ sample: Snapshot, at date: Date) {
+        for mode in [WidgetRenderingMode.fullColor, .accented] {
+            checkRouteAndCaptions(sample, at: date, mode: mode)
+        }
+        print("PASS full-color and accented Clear route colors and caption removal in both widget sizes")
+    }
+
+    @MainActor private static func checkRouteAndCaptions(_ sample: Snapshot, at date: Date, mode: WidgetRenderingMode) {
+        for medium in [false, true] {
+            let width = medium ? 344 : 164
+            for color in [RouteColor.cyan, .pink, .mint] {
+                var captions = [NSBitmapImageRep]()
+                for show in [true, false] {
+                    let options = WidgetOptions(routeColor: color, appearance: .clear, showLabels: show)
+                    let face = StyledFace(value: sample, now: date, medium: medium, options: options)
+                        .frame(width: CGFloat(width), height: 164).environment(\.colorScheme, .dark)
+                        .environment(\.widgetRenderingMode, mode)
+                    let image = NSBitmapImageRep(cgImage: ImageRenderer(content: face).cgImage!)
+                    captions.append(image)
+                    // Count the actual line color inside the map, away from the metric icons.
+                    var matching = 0
+                    for y in (medium ? 16 : 58)..<108 {
+                        for x in (medium ? 166 : 12)..<(width - 16) {
+                            let pixel = image.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+                            // Allow for color profile differences while distinguishing the three hues.
+                            let (r, g, b) = (pixel.redComponent, pixel.greenComponent, pixel.blueComponent)
+                            let correct: Bool = switch color {
+                            case .cyan: r < 0.5 && g > 0.8 && b > 0.9
+                            case .pink: r > 0.85 && g < 0.65 && b > 0.65
+                            case .mint: r < 0.5 && g > 0.85 && b < 0.8
+                            }
+                            if correct { matching += 1 }
+                        }
+                    }
+                    precondition(matching > 100, "Missing \(color) route at \(width), labels \(show)")
+                }
+                // Small replaces the week caption with bars. Medium removes the caption row.
+                var removed = 0
+                for y in (medium ? 140..<153 : 114..<132) {
+                    for x in (medium ? 16..<328 : 42..<72) {
+                        let before = captions[0].colorAt(x: x, y: y)!.alphaComponent
+                        let after = captions[1].colorAt(x: x, y: y)!.alphaComponent
+                        if before - after > 0.15 { removed += 1 }
+                    }
+                }
+                precondition(removed > (medium ? 100 : 15), "Caption pixels persisted at \(width)")
+            }
+        }
     }
 
     @MainActor private static func checkAppearancePixels(_ sample: Snapshot, at date: Date) {
