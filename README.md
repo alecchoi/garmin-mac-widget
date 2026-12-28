@@ -15,7 +15,7 @@ This is a **source download**. You need a Mac with macOS 14 or newer, full Xcode
 ### 1. Prepare Xcode once
 
 1. Install [Xcode from the Mac App Store](https://apps.apple.com/app/xcode/id497799835). Open it and finish the first-launch prompts. You only need macOS development support.
-2. Open **Xcode → Settings → Accounts**. Add your Apple Account. If you already have an Apple Development certificate, go to step 2 below.
+2. Open **Xcode → Settings → Accounts**. Add your Apple Account. If you already have an Apple Development certificate, continue to **Build and install**.
 3. Select your team, open **Manage Certificates**, click **+**, then choose **Apple Development**. A Personal Team may appear under your name. Team availability and signing limits depend on [your Apple account](https://developer.apple.com/help/account/basics/about-your-developer-account).
 
 ### 2. Build and install
@@ -26,7 +26,7 @@ This is a **source download**. You need a Mac with macOS 14 or newer, full Xcode
 4. Wait for **Installed**. Xcode may ask to use your development certificate. If an error appears, see [Troubleshooting](#troubleshooting).
 5. In Finder, choose **Go → Home → Applications** and open **Garmin Mac Widget**. Keep the app running.
 
-The installer builds locally and checks the signatures and shared folder of both targets. It needs no administrator password, Garmin key or download service. You can also [build in Xcode](Garmin%20Mac%20Widget/README.md).
+The installer builds locally, checks both signatures and confirms the app and widget use the same App Group. It needs no administrator password, Garmin key or download service. You can also [build in Xcode](Garmin%20Mac%20Widget/README.md).
 
 ### 3. Try the widgets with sample data
 
