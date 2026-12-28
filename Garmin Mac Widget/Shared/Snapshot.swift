@@ -1,0 +1,245 @@
+import Foundation
+import ImageIO
+
+struct Run: Codable {
+    let startTimeLocal: String
+    let distance: Double?
+    let duration: Double?
+    var activityId: Int64?
+
+    var miles: Double? { distance.flatMap { $0 > 0 && $0 < 1e7 ? $0 / 1609.344 : nil } }
+    var seconds: Double? { duration.flatMap { $0 > 0 && $0 < 1e8 ? $0 : nil } }
+    var pace: String { pace(in: .miles) }
+    func pace(in units: RunUnits) -> String {
+        guard let miles, let seconds else { return "—" }
+        let pace = seconds / units.convert(miles: miles)
+        return pace < 6000 ? clock(pace) : "—"
+    }
+    var time: String { seconds.map(clock) ?? "—" }
+
+    private func clock(_ value: Double) -> String {
+        let n = Int(value.rounded())
+        return n >= 3600 ? String(format: "%d:%02d:%02d", n/3600, n/60%60, n%60)
+                         : String(format: "%d:%02d", n/60, n%60)
+    }
+}
+
+struct Daily: Decodable {
+    let restingHeartRate: Int?
+    let bodyBatteryMostRecentValue: Int?
+}
+struct Sleep: Decodable {
+    struct Score: Decodable { let value: Int?; var qualifierKey: String? }
+    let sleepTimeSeconds: Int?
+    var sleepScores: [String: Score]?
+    var overall: Int? {
+        guard let item = sleepScores?.first(where: { $0.key.lowercased() == "overall" })?.value,
+              item.qualifierKey?.uppercased() != "INVALID", let n = item.value, (0...100).contains(n) else { return nil }
+        return n
+    }
+}
+struct HRV: Decodable {
+    struct Summary: Decodable { let lastNightAvg: Int? }
+    let hrvSummary: Summary?
+}
+struct TrackPoint: Codable {
+    let x: Double
+    let y: Double
+    init(_ x: Double, _ y: Double) { self.x = x; self.y = y }
+}
+
+// Local UI labels only. Never retain error bodies, requests, or credentials.
+struct RecoveryIssue: Codable, Equatable {
+    let reading: String
+    let reason: String
+}
+
+struct Snapshot: Codable {
+    let sample: Bool
+    let updated: Date
+    var last: Run?
+    var week: [Double?]
+    var heart: Int?
+    let battery: Int?
+    let sleepMinutes: Int?
+
+    var hrv: Int?
+    var sleepScore: Int?
+    var track: [TrackPoint]?
+    var streetMap: Data?
+    var routeIdentity: Data?
+    var recoveryIssues: [RecoveryIssue]?
+    // A non-nil date identifies an earlier reading. Today's readings use updated.
+    var heartDay: String?
+    var hrvDay: String?
+    var sleepScoreDay: String?
+
+    var availability: [String] {
+        guard !sample else { return [] }
+        var notes: [String] = []
+        if let total, let monday = Self.dates(updated).first {
+            let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(1))
+            notes.append("Since Monday, \(Self.dateLabel(monday))  ·  \(total.formatted(format)) mi")
+        }
+        if let day = heartDay ?? hrvDay ?? sleepScoreDay {
+            let prior = [("Resting HR", heartDay), ("HRV", hrvDay), ("Sleep score", sleepScoreDay)]
+                .compactMap { $0.1 == day ? $0.0 : nil }
+            notes.append("Latest available · \(Self.dateLabel(day)) · " + prior.joined(separator: ", "))
+        }
+        let issues = recoveryIssues ?? []
+        let absent = [("Resting HR", heart), ("HRV", hrv), ("Sleep score", sleepScore)]
+            .compactMap { title, value in
+                value == nil && !issues.contains(where: { $0.reading == title }) ? title : nil
+            }
+        if !absent.isEmpty {
+            let day = updated.formatted(.dateTime.month(.abbreviated).day())
+            notes.append("No reading for \(day) · " + absent.joined(separator: ", "))
+        }
+        if !issues.isEmpty {
+            let reasons = issues.map { "\($0.reading) (\($0.reason))" }.joined(separator: ", ")
+            notes.append("Couldn’t load " + reasons)
+        }
+        return notes
+    }
+
+    // A successful MapKit callback can still contain an empty tile surface.
+    // Check the decoded pixels before replacing a working map.
+    static func decodeStreets(_ bytes: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+              CGImageSourceGetStatus(source) == .statusComplete,
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
+              image.width > 1, image.height > 1 else { return nil }
+        let width = 80, height = 40
+        guard let gray = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                   bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                                   bitmapInfo: CGImageAlphaInfo.none.rawValue),
+              let data = gray.data else { return nil }
+        gray.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: width * height)
+        guard let low = pixels.min(), let high = pixels.max(), high - low >= 4 else { return nil }
+        return image
+    }
+
+    var streetImage: CGImage? {
+        guard let track, track.count >= 2 else { return nil }
+        return streetMap.flatMap(Self.decodeStreets)
+    }
+
+    // Map pixels and overlay coordinates must come from the same projection.
+    mutating func keepMapIfSameRun(as prior: Snapshot?) {
+        guard !sample, streetImage == nil else { return }
+        streetMap = nil
+        guard let routeIdentity,
+              let prior, !prior.sample, prior.routeIdentity == routeIdentity,
+              let last, let old = prior.last, last.startTimeLocal == old.startTimeLocal,
+              last.distance == old.distance, last.duration == old.duration,
+              prior.streetImage != nil else { return }
+        track = prior.track
+        streetMap = prior.streetMap
+    }
+
+    var expires: Date {
+        min(updated.addingTimeInterval(6 * 3600), Calendar.current.dateInterval(of: .day, for: updated)!.end)
+    }
+    var total: Double? {
+        guard !week.isEmpty, week.allSatisfy({ $0 != nil }) else { return nil }
+        return week.compactMap { $0 }.reduce(0,+)
+    }
+    // A Sunday snapshot can outlive the calendar week if the Mac is offline.
+    var weekEnd: Date { Self.calendar.dateInterval(of: .weekOfYear, for: updated)!.end }
+    func weeklyTotal(at date: Date) -> Double? { date < weekEnd ? total : nil }
+    static func dateLabel(_ day: String, compact: Bool = false) -> String {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd"
+        parser.timeZone = .current
+        guard let date = parser.date(from: day) else { return day }
+        return compact ? date.formatted(.dateTime.weekday(.abbreviated)) : date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    private static var calendar: Calendar {
+        var cal = Calendar(identifier: .iso8601)
+        cal.timeZone = .current
+        return cal
+    }
+
+    static func previousDay(_ now: Date) -> String {
+        let cal = calendar
+        let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
+        return dates(yesterday).last!
+    }
+
+    static func dates(_ now: Date) -> [String] {
+        let cal = calendar
+        let monday = cal.dateInterval(of: .weekOfYear, for: now)!.start
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = cal.timeZone
+        format.dateFormat = "yyyy-MM-dd"
+        return (0..<7).compactMap {
+            guard let day = cal.date(byAdding: .day, value: $0, to: monday), day <= now else { return nil }
+            return format.string(from: day)
+        }
+    }
+
+    static func build(now: Date, runs: [Run], daily: Daily?, sleep: Sleep?, sample: Bool, hrv: Int? = nil) -> Self {
+        let days = dates(now)
+        let valid = runs.filter { String($0.startTimeLocal.prefix(10)) <= days.last! }
+        let week: [Double?] = days.map { day in
+            let onDay = valid.filter { $0.startTimeLocal.hasPrefix(day) }
+            guard onDay.allSatisfy({ $0.miles != nil }) else { return nil }
+            return onDay.compactMap(\.miles).reduce(0,+)
+        }
+        return Self(sample: sample, updated: now,
+                    last: valid.max { $0.startTimeLocal < $1.startTimeLocal }, week: week,
+                    heart: daily?.restingHeartRate.flatMap { (1...255).contains($0) ? $0 : nil },
+                    battery: sample ? daily?.bodyBatteryMostRecentValue.flatMap { (0...100).contains($0) ? $0 : nil } : nil,
+                    sleepMinutes: sample ? sleep?.sleepTimeSeconds.flatMap { (1...86400).contains($0) ? $0/60 : nil } : nil,
+                    hrv: hrv.flatMap { $0 > 0 ? $0 : nil }, sleepScore: sleep?.overall)
+    }
+
+    enum Example: String, CaseIterable { case complete = "Sample", missing = "Missing", stale = "Stale" }
+    static func fixture(_ mode: Example = .complete, now: Date = .now) -> Self {
+        let date = mode == .stale ? now.addingTimeInterval(-86400) : now
+        let days = dates(date)
+        let runs = days.enumerated().compactMap { i, day -> Run? in
+            let miles = day == days.last ? 6.24 : [3.5,0,5.1,4.2,0,8.4][i]
+            return miles == 0 ? nil : Run(startTimeLocal: day + " 00:00:00", distance: miles*1609.344, duration: miles*467)
+        }
+        if mode == .missing {
+            return Self(sample: true, updated: date, last: nil, week: [], heart: nil, battery: nil, sleepMinutes: nil)
+        }
+        var result = build(now: date, runs: runs, daily: Daily(restingHeartRate: 48, bodyBatteryMostRecentValue: 82),
+                     sleep: Sleep(sleepTimeSeconds: 27720, sleepScores: ["overall": .init(value: 91)]),
+                     sample: true, hrv: 64)
+        result.track = [[12,49],[18,43],[27,42],[31,33],[36,29],[42,32],[51,26],[54,19],[63,14],[68,17],[77,12],[92,8],[97,12],[109,9],[118,16],[116,23],[101,29],[99,38],[92,43],[80,40],[71,44],[67,52],[58,55],[52,49],[40,54],[30,51],[25,56],[17,54]].map { TrackPoint(Double($0[0])/130, Double($0[1])/64) }
+        return result
+    }
+}
+
+struct Store {
+    static let kind = "GarminMacWidget"
+    let file: URL?
+    // Both signed targets use the same build setting for their entitlements and Info.plist.
+    // A build without a team must never fall back to an unshared or public directory.
+    private static var sharedDirectory: URL? {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "GarminAppGroup") as? String,
+              !group.isEmpty, !group.hasPrefix("unsigned."), !group.contains("$(") else { return nil }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+    }
+
+    init(directory: URL? = Store.sharedDirectory) {
+        file = directory?.appending(path: "summary-v1.json")
+    }
+    func read() -> Snapshot? {
+        guard let file, let data = try? Data(contentsOf: file) else { return nil }
+        guard let saved = try? JSONDecoder().decode(Snapshot.self, from: data) else { return nil }
+        if saved.sample && saved.last != nil && saved.track == nil { return .fixture(now: saved.updated) }
+        return saved
+    }
+    func save(_ value: Snapshot) throws {
+        guard let file else { throw CocoaError(.fileWriteNoPermission) }
+        try JSONEncoder().encode(value).write(to: file, options: .atomic)
+    }
+}
