@@ -28,13 +28,16 @@ Free for personal use on **macOS 14 or later** with Apple silicon or Intel. The 
 The free Community build is ad hoc signed. Apple hasn’t verified the publisher or notarized the app. **Only continue if you trust the project and downloaded this copy from the [official project release](https://github.com/alecchoi/garmin-mac-widget/releases/tag/v1.1.4).** Stop if macOS reports malware, says the app will damage your Mac or says the file is damaged.
 
 1. Open **Apple menu → System Settings** and choose **Privacy & Security** in the sidebar.
-2. Scroll down to **Security**. Find **Garmin Mac Widget Community** in the blocked app message. [See Apple’s screenshot of this setting](https://cdsassets.apple.com/live/7WUAS350/images/macos/sequoia/macos-sequoia-system-settings-privacy-and-security-open-app-anyway.png).
-3. Click **Open Anyway** for that app. On some macOS versions, click **Open** first. Confirm the app name again, then approve the prompt and authenticate on your Mac if asked.
+2. Scroll down to **Security**. Find the message that says **“Garmin Mac Widget Community” was blocked to protect your Mac.** Leave **Allow applications from** unchanged.
+
+   <img src="Docs/Open-Anyway.png" width="560" alt="The Security section in System Settings. Open Anyway appears to the right of the message that Garmin Mac Widget Community was blocked.">
+
+3. Click **Open Anyway** to the right of the Garmin message. On some macOS versions, click **Open** first. Confirm the app name again, then approve the prompt and authenticate on your Mac if asked.
 4. If the app doesn’t open automatically, open it again from **Applications**. Look for the **Sample** label before connecting Garmin.
 
 **No Open Anyway button?** It appears for about an hour after a blocked launch. Try opening the app from **Applications** again, click **Done**, then return to **Privacy & Security**. On a managed Mac, ask your administrator if approval is unavailable.
 
-This creates an exception for this app only. Leave Gatekeeper and **Allow applications from** unchanged. [Read Apple’s safety guidance](https://support.apple.com/en-us/102445) · [Check the steps for your macOS version](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)
+This creates an exception for this app only. Keep Gatekeeper enabled. [Apple’s safety guidance](https://support.apple.com/en-us/102445) · [Apple’s screenshot](https://cdsassets.apple.com/live/7WUAS350/images/macos/sequoia/macos-sequoia-system-settings-privacy-and-security-open-app-anyway.png) · [Steps for your macOS version](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)
 
 ## Add your widgets
 
