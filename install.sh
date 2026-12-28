@@ -77,7 +77,8 @@ if [[ "${1:-}" == "--build-only" ]]; then
 fi
 mkdir -p "$HOME/Applications"
 stage=$(mktemp -d "$HOME/Applications/.garmin-install.XXXXXXXX")
-/usr/bin/ditto "$app" "$stage/new.app"
+# Move the verified bundle instead of leaving a second WidgetKit extension in DerivedData.
+mv "$app" "$stage/new.app"
 check_bundle "$stage/new.app" "$id"
 if [[ -e "$destination" ]]; then mv "$destination" "$stage/previous"; fi
 if ! mv "$stage/new.app" "$destination"; then
@@ -90,5 +91,4 @@ if [[ -e "$stage/previous" ]]; then
 fi
 rmdir "$stage"
 /usr/bin/touch "$destination"
-mv "$app" "$tmp/build-product"
 echo "Installed. In Finder, choose Go → Home → Applications, then open $name."

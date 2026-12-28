@@ -19,7 +19,7 @@
 				<key>CODE_SIGN_STYLE</key>
 				<string>Automatic</string>
 				<key>CURRENT_PROJECT_VERSION</key>
-				<string>17</string>
+				<string>18</string>
 				<key>ENABLE_HARDENED_RUNTIME</key>
 				<string>YES</string>
 				<key>REGISTER_APP_GROUPS</key>
@@ -31,7 +31,7 @@
 				<key>MACOSX_DEPLOYMENT_TARGET</key>
 				<string>14.0</string>
 				<key>MARKETING_VERSION</key>
-				<string>1.0.0</string>
+				<string>1.0.1</string>
 				<key>SDKROOT</key>
 				<string>macosx</string>
 				<key>SWIFT_OPTIMIZATION</key>
@@ -53,7 +53,7 @@
 				<key>CODE_SIGN_STYLE</key>
 				<string>Automatic</string>
 				<key>CURRENT_PROJECT_VERSION</key>
-				<string>17</string>
+				<string>18</string>
 				<key>ENABLE_HARDENED_RUNTIME</key>
 				<string>YES</string>
 				<key>REGISTER_APP_GROUPS</key>
@@ -65,7 +65,7 @@
 				<key>MACOSX_DEPLOYMENT_TARGET</key>
 				<string>14.0</string>
 				<key>MARKETING_VERSION</key>
-				<string>1.0.0</string>
+				<string>1.0.1</string>
 				<key>SDKROOT</key>
 				<string>macosx</string>
 				<key>SWIFT_OPTIMIZATION</key>
